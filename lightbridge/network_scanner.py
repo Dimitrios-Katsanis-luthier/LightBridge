@@ -22,7 +22,7 @@ from .brand_presets import TRANSPORT_TCP, TRANSPORT_WEBSOCKET, TRANSPORT_XTOOL_H
 from .telnet_filter import TelnetStreamFilter
 from .ws_client import OPCODE_CLOSE, OPCODE_TEXT, _build_client_frame, _read_server_frame, _ws_handshake
 
-DEFAULT_LASER_PORTS: Tuple[int, ...] = (23, 81, 8080, 8899, 2323)
+DEFAULT_LASER_PORTS: Tuple[int, ...] = (8080, 23, 81, 8899, 2323)
 
 PORT_HINTS = {
     23: "Telnet / ESP8266-SerialTelnet / FluidNC / MKS DLC32",
@@ -207,7 +207,11 @@ def probe_laser_endpoint(
                 latency_ms=latency_ms,
                 transport=TRANSPORT_WEBSOCKET,
                 ws_path="/",
-                brand_hint="FluidNC / MKS / ESP3D WebSocket" if is_grbl else "WebSocket Server (:81)",
+                brand_hint=(
+                    "FluidNC / MKS / ESP3D WebSocket"
+                    if is_grbl
+                    else "WebUI WS (:81 — try TCP :8080 for GRBL)"
+                ),
                 banner=banner,
                 is_grbl=is_grbl,
                 hint=PORT_HINTS[81],
@@ -215,47 +219,6 @@ def probe_laser_endpoint(
         return DiscoveredLaser(
             ip=ip, port=port, latency_ms=latency_ms, transport=TRANSPORT_TCP, hint=PORT_HINTS[81]
         )
-
-    # Port 8080: Could be Creality Falcon, xTool HTTP, or raw GRBL TCP (ESP-Link/MKS)
-    if port == 8080 and send_grbl_query:
-        sock.close()
-        # 1. Check Creality Falcon (/system/getSN)
-        st_cr, body_cr = _quick_http_get(ip, port, "/system/getSN", timeout_s=0.45)
-        if st_cr == 200 and body_cr and "<html" not in body_cr.lower():
-            return DiscoveredLaser(
-                ip=ip,
-                port=port,
-                latency_ms=latency_ms,
-                transport=TRANSPORT_WEBSOCKET,
-                ws_path="/ws",
-                brand_hint="Creality Falcon Wi-Fi",
-                banner=f"SN: {body_cr[:60]}",
-                is_grbl=True,
-                hint="Creality Falcon (:8080)",
-            )
-        # 2. Check xTool (/getmachinetype)
-        st_xt, body_xt = _quick_http_get(ip, port, "/getmachinetype", timeout_s=0.45)
-        if st_xt == 200 and body_xt and "<html" not in body_xt.lower():
-            return DiscoveredLaser(
-                ip=ip,
-                port=port,
-                latency_ms=latency_ms,
-                transport=TRANSPORT_XTOOL_HTTP,
-                brand_hint="xTool Wi-Fi HTTP",
-                banner=body_xt[:60],
-                is_grbl=True,
-                hint="xTool HTTP API (:8080)",
-            )
-        # 3. Fallback: try raw TCP GRBL probe on 8080
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.settimeout(timeout_s)
-        try:
-            sock.connect((ip, port))
-        except OSError:
-            sock.close()
-            return DiscoveredLaser(
-                ip=ip, port=port, latency_ms=latency_ms, transport=TRANSPORT_TCP, hint=PORT_HINTS[8080]
-            )
 
     banner = ""
     is_grbl = False
@@ -313,13 +276,53 @@ def probe_laser_endpoint(
         except OSError:
             pass
 
+    if is_grbl:
+        return DiscoveredLaser(
+            ip=ip,
+            port=port,
+            latency_ms=latency_ms,
+            transport=TRANSPORT_TCP,
+            brand_hint="Sculpfun TS1 / GRBL TCP" if port == 8080 else "",
+            banner=banner,
+            is_grbl=True,
+            hint=PORT_HINTS.get(port, "TCP Serial Bridge"),
+        )
+
+    # Port 8080 HTTP fallback: only probe Creality Falcon / xTool if it did NOT answer as GRBL TCP
+    if port == 8080 and send_grbl_query:
+        st_cr, body_cr = _quick_http_get(ip, port, "/system/getSN", timeout_s=0.45)
+        if st_cr == 200 and body_cr and "<html" not in body_cr.lower():
+            return DiscoveredLaser(
+                ip=ip,
+                port=port,
+                latency_ms=latency_ms,
+                transport=TRANSPORT_WEBSOCKET,
+                ws_path="/ws",
+                brand_hint="Creality Falcon Wi-Fi",
+                banner=f"SN: {body_cr[:60]}",
+                is_grbl=True,
+                hint="Creality Falcon (:8080)",
+            )
+        st_xt, body_xt = _quick_http_get(ip, port, "/getmachinetype", timeout_s=0.45)
+        if st_xt == 200 and body_xt and "<html" not in body_xt.lower():
+            return DiscoveredLaser(
+                ip=ip,
+                port=port,
+                latency_ms=latency_ms,
+                transport=TRANSPORT_XTOOL_HTTP,
+                brand_hint="xTool Wi-Fi HTTP",
+                banner=body_xt[:60],
+                is_grbl=True,
+                hint="xTool HTTP API (:8080)",
+            )
+
     return DiscoveredLaser(
         ip=ip,
         port=port,
         latency_ms=latency_ms,
         transport=TRANSPORT_TCP,
         banner=banner,
-        is_grbl=is_grbl,
+        is_grbl=False,
         hint=PORT_HINTS.get(port, "TCP Serial Bridge"),
     )
 
@@ -327,12 +330,16 @@ def probe_laser_endpoint(
 def scan_subnet(
     subnet_cidr: Optional[str] = None,
     ports: Sequence[int] = DEFAULT_LASER_PORTS,
-    timeout_s: float = 0.40,
+    timeout_s: float = 0.65,
     max_workers: int = 96,
     progress_cb: Optional[Callable[[int, int], None]] = None,
     cancel_check: Optional[Callable[[], bool]] = None,
 ) -> List[DiscoveredLaser]:
-    """Scan a /24 (or custom) subnet in parallel for multi-brand Wi-Fi lasers."""
+    """Scan a /24 (or custom) subnet in parallel, probing ports sequentially per host.
+
+    Sequential per-host probing avoids saturating small ESP8266/ESP32 lwIP TCP
+    backlogs while still scanning up to 96 hosts concurrently.
+    """
     cidr = subnet_cidr or default_subnet_cidr()
     network = ipaddress.IPv4Network(cidr, strict=False)
     hosts = [str(h) for h in network.hosts()]
@@ -340,16 +347,22 @@ def scan_subnet(
     if local_ip in hosts:
         hosts.remove(local_ip)
 
-    targets = [(ip, p) for ip in hosts for p in ports]
-    total = len(targets)
+    total = len(hosts)
     done = 0
     results: List[DiscoveredLaser] = []
 
+    def _scan_one_host(ip: str) -> List[DiscoveredLaser]:
+        found: List[DiscoveredLaser] = []
+        for p in ports:
+            if cancel_check and cancel_check():
+                break
+            hit = probe_laser_endpoint(ip, p, timeout_s, True)
+            if hit is not None:
+                found.append(hit)
+        return found
+
     with ThreadPoolExecutor(max_workers=min(max_workers, max(1, total))) as pool:
-        future_map = {
-            pool.submit(probe_laser_endpoint, ip, port, timeout_s, True): (ip, port)
-            for ip, port in targets
-        }
+        future_map = {pool.submit(_scan_one_host, ip): ip for ip in hosts}
         for fut in as_completed(future_map):
             if cancel_check and cancel_check():
                 for pending in future_map:
@@ -357,13 +370,11 @@ def scan_subnet(
                 break
             done += 1
             try:
-                hit = fut.result()
-                if hit is not None:
-                    results.append(hit)
+                results.extend(fut.result())
             except Exception:
                 pass
-            if progress_cb and (done % 16 == 0 or done == total):
+            if progress_cb and (done % 4 == 0 or done == total):
                 progress_cb(done, total)
 
-    results.sort(key=lambda r: (not r.is_grbl, r.port not in (23, 81), ipaddress.IPv4Address(r.ip)))
+    results.sort(key=lambda r: (not r.is_grbl, r.port not in (8080, 23, 81), ipaddress.IPv4Address(r.ip)))
     return results

@@ -1745,6 +1745,9 @@ class LightBridgeApp(tk.Tk):
         self.ws_path_var.set(hit.ws_path)
         if "Creality" in hit.brand_hint:
             self.brand_var.set(PRESET_BY_KEY["creality_falcon_ws"].label)
+        elif "Sculpfun TS1" in hit.brand_hint:
+            self.brand_var.set(PRESET_BY_KEY["sculpfun_ts1"].label)
+            self.proto_var.set("Raw TCP")
         elif hit.transport == TRANSPORT_XTOOL_HTTP:
             self.brand_var.set(PRESET_BY_KEY["xtool_wifi"].label)
         elif hit.transport == TRANSPORT_WEBSOCKET:
@@ -1762,6 +1765,12 @@ class LightBridgeApp(tk.Tk):
         InfoDialog(self, on_open_driver_setup=self._open_driver_setup)
 
     def _run_laser_test(self) -> None:
+        if self.bridge is not None:
+            self.feedback_var.set(
+                "Bridge is already active — disconnect first before running Test Laser (some boards allow only 1 TCP client)."
+            )
+            self.feedback_lbl.configure(fg=ACCENT_WARN)
+            return
         prof = self._collect_profile_from_ui()
         if prof is None:
             return

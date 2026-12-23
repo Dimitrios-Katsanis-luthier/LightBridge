@@ -191,6 +191,13 @@ class TestUsbIpCdcServer(unittest.TestCase):
             (u_status,) = struct.unpack(">i", ret_u[20:24])
             self.assertEqual((u_cmd, u_seq, u_status), (USBIP_RET_UNLINK, 11, USBIP_STATUS_ECONNRESET))
 
+            # 11. Carrier state queued before Interrupt IN arrives immediately on EP 1 IN
+            self.server.notify_carrier_state(True)
+            _send_submit(sock, 12, USBIP_DIR_IN, 1, 16)
+            seq, st, act, notif = _read_ret_submit(sock, True)
+            self.assertEqual((seq, st, act), (12, USBIP_STATUS_OK, 10))
+            self.assertEqual(notif[8:10], b"\x03\x00")  # DCD | DSR asserted
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -161,7 +161,8 @@ class TestGuiLayoutAndControls(unittest.TestCase):
             self.assertLessEqual(len(p.label), 30, f"Brand label too long: {p.label}")
 
         # Select Quick Port for FluidNC WS :81
-        self.app.quick_port_var.set(QUICK_PORTS[1][0])
+        ws_item = next(q[0] for q in QUICK_PORTS if q[1] == 81)
+        self.app.quick_port_var.set(ws_item)
         self.app._on_quick_port_selected()
         self.assertEqual(self.app.port_var.get(), "81")
         self.assertEqual(self.app.transport_var.get(), "WebSocket GRBL")

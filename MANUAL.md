@@ -127,13 +127,14 @@ LightBridge starts with a clean, global slate (no pre-saved lasers or brands).
 
 ## 6. Brand & Controller Setup Guides
 
-### 6.1 Sculpfun (Built-in Wi-Fi)
-*Applies to factory Wi-Fi models such as **SF-A9**, **iCube**, and **S30 Ultra**.*
+### 6.1 Sculpfun (TS1 & Built-in Wi-Fi)
+*Applies to the **Sculpfun TS1** touchscreen Wi-Fi controller as well as factory Wi-Fi models such as **SF-A9**, **iCube**, and **S30 Ultra**.*
 
-1. Connect the laser via USB once (or use the Sculpfun Laser Tool) to configure Wi-Fi Station (STA) mode on your 2.4 GHz router, or connect your PC directly to the laser's Access Point (typically IP `192.168.4.1`).
-2. In LightBridge, choose Brand **`Sculpfun (Built-in Wi-Fi)`**.
-3. Enter the laser's IP address (port `23` by default; some firmware builds use `8080` or `8847` — available in **Quick Port**).
-4. Click **Test Laser**, then **Connect & Create Virtual COM**.
+1. Connect the TS1 / laser to your 2.4 GHz router (STA mode) or connect your PC directly to the laser's standalone hotspot (AP mode, default IP `192.168.4.1`).
+2. In LightBridge, choose Brand **`Sculpfun TS1 / Wi-Fi (:8080)`** (`TCP / Telnet`, port **`8080`**, Protocol `Raw TCP`).
+   - *Important:* On the Sculpfun TS1, port `81` is only for the `SCULPFUN-WEB` browser UI and does **not** accept direct GRBL commands—always use **TCP port `8080`** for live streaming (both in home Wi-Fi STA mode and AP mode `192.168.4.1:8080`).
+   - *Important:* The Sculpfun TS1 only allows **one active TCP client on port `8080`** at a time. Make sure no other app or browser tab is holding a session open, and if switching between STA and AP mode, re-select the Virtual COM port in your laser software after reconnecting.
+3. Click **Test Laser**, then **Connect & Create Virtual COM**.
 
 ### 6.2 MKS DLC32 / FluidNC / Grbl_ESP32 / ESP3D
 *Applies to **TwoTrees (TTS / TS2)**, **Longer Ray5**, **Atomstack**, **Ortur**, **Sculpfun S30 Pro**, and custom **MKS DLC32 / FluidNC** boards.*

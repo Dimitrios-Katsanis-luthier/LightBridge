@@ -3,6 +3,7 @@
 import socket
 import struct
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -98,6 +99,25 @@ class TestEndToEndBridge(unittest.TestCase):
         finally:
             tcp.stop()
             usbip.stop()
+
+    def test_tx_preserved_while_connecting(self) -> None:
+        # Queue a command immediately on start() before TCP finishes connecting — must not be dropped
+        rx_buf = bytearray()
+        rx_done = threading.Event()
+
+        def _on_rx(b: bytes) -> None:
+            rx_buf.extend(b)
+            if b"ok\r\n" in rx_buf:
+                rx_done.set()
+
+        tcp = LaserTcpClient("127.0.0.1", self.laser_port, protocol="auto", on_rx_data=_on_rx)
+        tcp.start()
+        try:
+            tcp.send(b"G0 X5\n")
+            self.assertTrue(rx_done.wait(timeout=3.0), f"Command dropped! rx={rx_buf!r}")
+            self.assertIn("G0 X5", self.mock_laser.received_lines)
+        finally:
+            tcp.stop()
 
     def test_config_roundtrip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

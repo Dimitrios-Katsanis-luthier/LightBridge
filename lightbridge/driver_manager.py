@@ -175,8 +175,63 @@ def attach_usbip_device(
             )
         return False, f"usbip.exe attach failed (exit {rc}): {out or 'No output'}", None
 
-    port_num = find_attached_usbip_port(exe)
+    # Parse exact assigned port directly from usbip.exe attach output ("attached to port 1")
+    port_num: Optional[int] = None
+    m_att = re.search(r"port\s+(\d+)", out, re.IGNORECASE)
+    if m_att:
+        port_num = int(m_att.group(1))
+    if port_num is None:
+        port_num = find_attached_usbip_port(exe)
     return True, out or "Attached virtual USB serial device.", port_num
+
+
+def find_all_our_usbip_ports(exe: Optional[Path] = None) -> List[int]:
+    """Return all currently attached usbip-win2 port numbers belonging to LightBridge."""
+    exe = exe or find_usbip_exe()
+    if exe is None:
+        return []
+    try:
+        rc, out = _run_hidden([str(exe), "port"], timeout_s=5.0)
+    except Exception:
+        return []
+    if rc != 0 or not out:
+        return []
+
+    vid_hex = f"{VIRTUAL_USB_VID:04x}"
+    pid_hex = f"{VIRTUAL_USB_PID:04x}"
+    matches: List[int] = []
+    current_port: Optional[int] = None
+    for line in out.splitlines():
+        m = re.match(r"^\s*Port\s+(\d+)\s*:", line, re.IGNORECASE)
+        if m:
+            current_port = int(m.group(1))
+            continue
+        lower = line.lower()
+        if current_port is not None and (
+            f"{vid_hex}:{pid_hex}" in lower
+            or "lightbridge" in lower
+            or "127.0.0.1" in lower
+        ):
+            if current_port not in matches:
+                matches.append(current_port)
+    return matches
+
+
+def detach_all_our_usbip_ports() -> int:
+    """Cleanly detach any stale LightBridge virtual USB ports before re-attaching."""
+    exe = find_usbip_exe()
+    if exe is None:
+        return 0
+    ports = find_all_our_usbip_ports(exe)
+    detached = 0
+    for p in ports:
+        try:
+            rc, _ = _run_hidden([str(exe), "detach", "-p", str(p)], timeout_s=6.0)
+            if rc == 0:
+                detached += 1
+        except Exception:
+            pass
+    return detached
 
 
 def find_attached_usbip_port(exe: Optional[Path] = None) -> Optional[int]:

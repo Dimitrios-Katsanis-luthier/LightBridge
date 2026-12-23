@@ -16,6 +16,7 @@ Supports:
 from __future__ import annotations
 
 import threading
+import time
 from dataclasses import dataclass
 from typing import Callable, Optional, Tuple
 
@@ -28,6 +29,7 @@ from .config import (
 )
 from .driver_manager import (
     attach_usbip_device,
+    detach_all_our_usbip_ports,
     detach_usbip_device,
     find_our_virtual_com_port,
     list_remote_usbip_devices,
@@ -238,6 +240,12 @@ class LaserWifiBridge:
     # --- Backend A: Built-in Local USB/IP CDC-ACM Virtual COM ---
 
     def _start_usbip_backend(self) -> Tuple[bool, str]:
+        # Sweep any orphaned virtual USB port left over from a prior session/crash
+        cleaned = detach_all_our_usbip_ports()
+        if cleaned:
+            self._log("INFO", f"Cleaned up {cleaned} stale virtual USB port(s) before re-attaching.")
+            time.sleep(0.35)
+
         before_ports = {p.device for p in list_serial_ports()}
         server = UsbIpCdcServer(
             bind_host="127.0.0.1",
@@ -256,6 +264,9 @@ class LaserWifiBridge:
                 f"Could not bind local USB/IP port {self.profile.usbip_tcp_port}: {exc}",
             )
         self._usbip_server = server
+        # Sync carrier state if laser TCP already connected while starting USB/IP
+        if self._tcp_connected:
+            server.notify_carrier_state(True)
 
         ok, msg, port_num = attach_usbip_device(tcp_port=bound_port, busid="1-1")
         if not ok:
@@ -264,6 +275,8 @@ class LaserWifiBridge:
 
         com_name = wait_for_virtual_com(before_ports, timeout_s=8.0)
         if com_name:
+            if self._tcp_connected:
+                server.notify_carrier_state(True)
             with self._lock:
                 self._virtual_com_port = com_name
                 self._com_status = f"{com_name} Ready — Select {com_name} in your laser software"

@@ -2,7 +2,8 @@
 
 Features:
 - TCP_NODELAY (disables Nagle algorithm to prevent raster engraving stalls)
-- TCP keepalive probes to detect silent Wi-Fi drops quickly
+- Gentle ESP8266/ESP32-friendly TCP keepalive (20s idle / 5s interval)
+- Never silently drops queued TX commands during brief Wi-Fi reconnects
 - Automatic background reconnect without tearing down the virtual COM port
 - Thread-safe TX queue and byte/rate statistics
 - Quick GRBL health probe ('?' and '$I')
@@ -37,19 +38,19 @@ class BridgeStats:
 
 
 def _enable_tcp_keepalive(sock: socket.socket) -> None:
-    """Enable aggressive-but-safe TCP keepalive to catch Wi-Fi drops."""
+    """Enable ESP8266/ESP32-friendly TCP keepalive (20s idle, 5s retry)."""
     try:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
         if sys.platform == "win32" and hasattr(socket, "SIO_KEEPALIVE_VALS"):
-            # (onoff=1, keepalivetime=5000ms, keepaliveinterval=1000ms)
-            sock.ioctl(socket.SIO_KEEPALIVE_VALS, (1, 5000, 1000))
+            # (onoff=1, keepalivetime=20000ms, keepaliveinterval=5000ms)
+            sock.ioctl(socket.SIO_KEEPALIVE_VALS, (1, 20000, 5000))
         else:
             if hasattr(socket, "TCP_KEEPIDLE"):
-                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 5)
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 20)
             if hasattr(socket, "TCP_KEEPINTVL"):
-                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 1)
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 5)
             if hasattr(socket, "TCP_KEEPCNT"):
-                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 3)
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 4)
     except OSError:
         pass
 
@@ -80,6 +81,7 @@ class LaserTcpClient:
 
         self._filter = TelnetStreamFilter(mode=protocol)
         self._stop_event = threading.Event()
+        self._connected_event = threading.Event()
         self._sock_lock = threading.Lock()
         self._sock: Optional[socket.socket] = None
         self._tx_queue: "queue.Queue[bytes]" = queue.Queue(maxsize=4096)
@@ -96,6 +98,7 @@ class LaserTcpClient:
     def start(self) -> None:
         """Start background TCP connection and TX/RX worker threads."""
         self._stop_event.clear()
+        self._connected_event.clear()
         self._rx_thread = threading.Thread(
             target=self._connection_loop, name="LaserTcpRx", daemon=True
         )
@@ -108,6 +111,7 @@ class LaserTcpClient:
     def stop(self) -> None:
         """Cleanly shut down the TCP connection and worker threads."""
         self._stop_event.set()
+        self._connected_event.set()
         self._close_socket()
         try:
             self._tx_queue.put_nowait(b"")
@@ -126,7 +130,7 @@ class LaserTcpClient:
             return
         transformed = self._filter.process_to_laser(data)
         try:
-            self._tx_queue.put(transformed, timeout=1.0)
+            self._tx_queue.put(transformed, timeout=2.0)
         except queue.Full:
             self._log("WARN", "TX buffer full — laser not keeping up or disconnected.")
 
@@ -164,10 +168,14 @@ class LaserTcpClient:
             except Exception:
                 pass
 
-    def _close_socket(self) -> None:
+    def _close_socket(self, target_sock: Optional[socket.socket] = None) -> None:
         with self._sock_lock:
-            sock = self._sock
-            self._sock = None
+            if target_sock is not None and self._sock is not target_sock:
+                sock = target_sock
+            else:
+                sock = self._sock
+                self._sock = None
+                self._connected_event.clear()
         if sock is not None:
             try:
                 sock.shutdown(socket.SHUT_RDWR)
@@ -210,6 +218,7 @@ class LaserTcpClient:
 
             with self._sock_lock:
                 self._sock = sock
+                self._connected_event.set()
             with self._stats_lock:
                 self._stats.latency_ms = latency_ms
                 self._stats.last_error = ""
@@ -234,7 +243,10 @@ class LaserTcpClient:
 
                 if not chunk:
                     if not self._stop_event.is_set():
-                        self._log("WARN", "Laser closed the Wi-Fi TCP connection.")
+                        self._log(
+                            "WARN",
+                            "Laser closed TCP connection (some controllers like Sculpfun TS1 only allow 1 active client at a time).",
+                        )
                     break
 
                 clean, reply = self._filter.process_from_laser(chunk)
@@ -253,7 +265,7 @@ class LaserTcpClient:
                         except Exception:
                             pass
 
-            self._close_socket()
+            self._close_socket(sock)
             if self._stop_event.is_set():
                 break
             self._notify_status("Disconnected — reconnecting...", False)
@@ -261,6 +273,15 @@ class LaserTcpClient:
                 break
             if self._stop_event.wait(backoff_s):
                 break
+
+    def _wait_for_socket(self, max_wait_s: float = 6.0) -> Optional[socket.socket]:
+        deadline = time.monotonic() + max_wait_s
+        while not self._stop_event.is_set() and time.monotonic() < deadline:
+            with self._sock_lock:
+                if self._sock is not None:
+                    return self._sock
+            self._connected_event.wait(timeout=0.25)
+        return None
 
     def _tx_loop(self) -> None:
         while not self._stop_event.is_set():
@@ -271,20 +292,26 @@ class LaserTcpClient:
             if not data or self._stop_event.is_set():
                 continue
 
-            with self._sock_lock:
-                sock = self._sock
-            if sock is None:
-                # Drop or wait briefly if disconnected
-                continue
-
-            try:
-                sock.sendall(data)
-                with self._stats_lock:
-                    self._stats.tx_bytes += len(data)
-                    self._rate_tx_acc += len(data)
-            except OSError as exc:
-                self._log("WARN", f"Wi-Fi TCP write error: {exc}")
-                self._close_socket()
+            # Retry once across a brief reconnect so host G-code commands are never silently lost
+            sent = False
+            for attempt in range(2):
+                sock = self._wait_for_socket(max_wait_s=6.0)
+                if sock is None or self._stop_event.is_set():
+                    break
+                try:
+                    sock.sendall(data)
+                    with self._stats_lock:
+                        self._stats.tx_bytes += len(data)
+                        self._rate_tx_acc += len(data)
+                    sent = True
+                    break
+                except OSError as exc:
+                    self._log("WARN", f"Wi-Fi TCP write error (attempt {attempt + 1}): {exc}")
+                    self._close_socket(sock)
+                    if not self.auto_reconnect:
+                        break
+            if not sent and not self._stop_event.is_set():
+                self._log("WARN", "Dropped TX command after laser stayed disconnected for >6s.")
 
 
 def test_grbl_connection(
@@ -329,7 +356,6 @@ def test_grbl_connection(
                     pass
             collected.extend(clean)
             if b"ok" in collected or b">" in collected:
-                # Give a tiny grace period for remaining lines
                 deadline = min(deadline, time.monotonic() + 0.15)
     except OSError:
         pass
@@ -342,5 +368,5 @@ def test_grbl_connection(
         return True, f"TCP OK ({rtt:.0f} ms) — Laser replied: {preview}"
     return (
         True,
-        f"TCP OK ({rtt:.0f} ms) — Port {port} is open (no GRBL reply yet; check laser power & RX/TX wiring).",
+        f"TCP OK ({rtt:.0f} ms) — Port {port} is open, but no GRBL reply (is another app/tab already connected, or wrong port?).",
     )

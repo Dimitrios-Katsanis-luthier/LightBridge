@@ -28,12 +28,20 @@ class BrandPreset:
 
 BRAND_PRESETS: List[BrandPreset] = [
     BrandPreset(
+        key="sculpfun_ts1",
+        label="Sculpfun TS1 / Wi-Fi (:8080)",
+        transport=TRANSPORT_TCP,
+        port=8080,
+        protocol="raw",
+        notes="Sculpfun TS1 & built-in Wi-Fi (STA router IP or AP 192.168.4.1) — Raw TCP port 8080. Only 1 client at a time.",
+    ),
+    BrandPreset(
         key="sculpfun_wifi",
-        label="Sculpfun (Built-in Wi-Fi)",
+        label="Sculpfun (TCP :23)",
         transport=TRANSPORT_TCP,
         port=23,
         protocol="auto",
-        notes="Official Sculpfun Wi-Fi models (SF-A9, iCube, S30 Ultra) — TCP port 23 (or 8080/8847); AP IP is usually 192.168.4.1.",
+        notes="Sculpfun models using Telnet/TCP port 23 (or try 8080 / 8847 in Quick Port).",
     ),
     BrandPreset(
         key="ortur_atomstack_longer",
@@ -94,11 +102,11 @@ BRAND_PRESETS: List[BrandPreset] = [
 
 # Compact quick-port presets: (display_label, port, transport, ws_path, protocol)
 QUICK_PORTS: List[Tuple[str, int, str, str, str]] = [
+    ("8080 · Sculpfun TS1 / GRBL", 8080, TRANSPORT_TCP, "/", "raw"),
     ("23 · GRBL / Telnet", 23, TRANSPORT_TCP, "/", "auto"),
     ("81 · FluidNC / MKS WS", 81, TRANSPORT_WEBSOCKET, "/", "auto"),
     ("8080 · xTool HTTP", 8080, TRANSPORT_XTOOL_HTTP, "/", "auto"),
     ("8080 · Creality /ws", 8080, TRANSPORT_WEBSOCKET, "/ws", "auto"),
-    ("8080 · GRBL TCP", 8080, TRANSPORT_TCP, "/", "auto"),
     ("8847 · ESP32 GRBL TCP", 8847, TRANSPORT_TCP, "/", "auto"),
     ("8899 · USR-WIFI Raw", 8899, TRANSPORT_TCP, "/", "raw"),
     ("3240 · Remote USB/IP", 3240, TRANSPORT_TCP, "/", "auto"),

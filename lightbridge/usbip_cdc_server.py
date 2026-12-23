@@ -320,6 +320,8 @@ class UsbIpCdcServer:
         self._dtr = False
         self._rts = False
         self._configuration = 1
+        self._carrier_online = False
+        self._carrier_dirty = False
 
     @property
     def is_attached(self) -> bool:
@@ -411,9 +413,13 @@ class UsbIpCdcServer:
         payload = struct.pack("<BBHHHH", 0xA1, 0x20, 0x0000, 0x0000, 0x0002, state_bits)
         target: Optional[Tuple[socket.socket, int, bytes]] = None
         with self._session_lock:
+            self._carrier_online = connected
             if self._attached and self._active_sock is not None and self._pending_int_in:
                 urb = self._pending_int_in.popleft()
+                self._carrier_dirty = False
                 target = (self._active_sock, urb.seqnum, payload[: urb.max_len])
+            else:
+                self._carrier_dirty = True
         if target is not None:
             self._send_ret_submit(*target)
 
@@ -634,8 +640,17 @@ class UsbIpCdcServer:
 
         # Endpoint 1 IN: CDC Interrupt Notification pipe
         if ep == (EP_INT_IN & 0x0F) and direction == USBIP_DIR_IN:
+            immediate_state: Optional[bytes] = None
             with self._session_lock:
-                self._pending_int_in.append(PendingUrb(seqnum, transfer_buffer_length))
+                if self._carrier_dirty or self._carrier_online:
+                    state_bits = 0x0003 if self._carrier_online else 0x0000
+                    payload = struct.pack("<BBHHHH", 0xA1, 0x20, 0x0000, 0x0000, 0x0002, state_bits)
+                    immediate_state = payload[:transfer_buffer_length]
+                    self._carrier_dirty = False
+                else:
+                    self._pending_int_in.append(PendingUrb(seqnum, transfer_buffer_length))
+            if immediate_state is not None:
+                self._send_ret_submit(sock, seqnum, USBIP_STATUS_OK, immediate_state)
             return
 
         # Endpoint 2 OUT: Serial bytes from Host -> Wi-Fi Laser
@@ -747,14 +762,28 @@ class UsbIpCdcServer:
                 return
 
             if b_request == CDC_SET_CONTROL_LINE_STATE:
+                prev_dtr = self._dtr
                 self._dtr = bool(w_value & 0x01)
                 self._rts = bool(w_value & 0x02)
+                if self._dtr and not prev_dtr:
+                    # Fresh COM port open: clear stale pre-open RX leftovers if no read was active
+                    with self._session_lock:
+                        if not self._pending_bulk_in:
+                            self._rx_buf.clear()
+                    self._log(
+                        "INFO",
+                        f"Host software opened virtual COM port (DTR={int(self._dtr)}, RTS={int(self._rts)}).",
+                    )
+                elif not self._dtr and prev_dtr:
+                    self._log("INFO", "Host software closed virtual COM port (DTR=0).")
                 if self._on_control_lines:
                     try:
                         self._on_control_lines(self._dtr, self._rts)
                     except Exception:
                         pass
                 self._send_ret_submit(sock, seqnum, USBIP_STATUS_OK, b"", actual_length=0)
+                if self._dtr and self._carrier_online:
+                    self.notify_carrier_state(True)
                 return
 
             if b_request == CDC_SEND_BREAK:
