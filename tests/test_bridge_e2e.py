@@ -8,6 +8,7 @@ import time
 import unittest
 from pathlib import Path
 
+from lightbridge.com_bridge import LaserWifiBridge
 from lightbridge.config import AppConfig, LaserProfile, load_config, save_config
 from lightbridge.network_scanner import probe_laser_endpoint
 from lightbridge.tcp_client import LaserTcpClient, test_grbl_connection
@@ -118,6 +119,41 @@ class TestEndToEndBridge(unittest.TestCase):
             self.assertIn("G0 X5", self.mock_laser.received_lines)
         finally:
             tcp.stop()
+
+    def test_empty_line_ok_guard_ts1_vs_standard_grbl(self) -> None:
+        # Case 1: Sculpfun TS1 behavior — replies '<Idle|...>' to '?\n' and ignores '\n' (no ok)
+        delivered = bytearray()
+        bridge = LaserWifiBridge(LaserProfile(host="127.0.0.1", port=8080))
+        bridge._running = True
+        bridge._tcp_connected = True
+        bridge._deliver_to_host = lambda d: delivered.extend(d)  # type: ignore[method-assign]
+        try:
+            bridge._handle_host_tx(b"?\n")
+            bridge._handle_laser_rx(b"<Idle|WPos:0.000,0.000,0.000|FS:0,0>\r\n")
+            time.sleep(0.32)
+            self.assertEqual(delivered.count(b"ok\r\n"), 1)
+
+            # Case 2: Standard GRBL — DOES reply 'ok\r\n' to '?\n' -> must NOT double-send 'ok'
+            delivered.clear()
+            bridge._handle_host_tx(b"?\n")
+            bridge._handle_laser_rx(b"<Idle|MPos:0.000,0.000,0.000|FS:0,0>\r\nok\r\n")
+            time.sleep(0.32)
+            self.assertEqual(delivered.count(b"ok\r\n"), 1)
+
+            # Case 3: Real G-code command ('G1 X10\n') must NEVER synthesize fake 'ok'
+            delivered.clear()
+            bridge._handle_host_tx(b"G1 X10\n")
+            time.sleep(0.32)
+            self.assertEqual(bytes(delivered), b"")
+
+            # Case 4: Bare '?' (no newline) must NEVER synthesize 'ok'
+            delivered.clear()
+            bridge._handle_host_tx(b"?")
+            bridge._handle_laser_rx(b"<Idle|WPos:0.000,0.000,0.000|FS:0,0>\r\n")
+            time.sleep(0.32)
+            self.assertEqual(delivered.count(b"ok\r\n"), 0)
+        finally:
+            bridge._cancel_empty_ok_guard()
 
     def test_config_roundtrip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

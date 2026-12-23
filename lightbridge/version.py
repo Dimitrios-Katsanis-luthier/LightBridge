@@ -8,7 +8,7 @@ from pathlib import Path
 APP_NAME = "LightBridge"
 APP_TAGLINE = "Open-source Wi-Fi to Virtual COM bridge for laser engravers"
 APP_REPO_URL = "https://github.com/Dimitrios-Katsanis-luthier/LightBridge"
-__version__ = "2.0.2"
+__version__ = "2.0.3"
 
 # Open-source pid.codes-style VID/PID for our virtual CDC-ACM USB Serial device.
 # Windows 10/11 loads the inbox Microsoft usbser.sys driver automatically via

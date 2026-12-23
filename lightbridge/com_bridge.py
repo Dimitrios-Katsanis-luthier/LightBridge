@@ -92,6 +92,14 @@ class LaserWifiBridge:
         self._serial_write_lock = threading.Lock()
         self._last_dtr = False
 
+        # Smart empty-line 'ok' guard (prevents Busy lock on controllers like
+        # Sculpfun TS1 that ignore bare '\n' / '?\n' without sending 'ok\r\n').
+        self._empty_ok_lock = threading.Lock()
+        self._tx_line_has_content = False
+        self._pending_empty_oks = 0
+        self._empty_ok_timer: Optional[threading.Timer] = None
+        self._rx_ok_tail = bytearray()
+
     def _create_transport(self):
         if self.profile.transport == TRANSPORT_WEBSOCKET:
             return WebSocketGrblClient(
@@ -174,6 +182,7 @@ class LaserWifiBridge:
             self._tcp_connected = False
             self._host_open = False
 
+        self._cancel_empty_ok_guard()
         if self._transport is not None:
             self._transport.stop()
             self._transport = None
@@ -397,15 +406,81 @@ class LaserWifiBridge:
                     self._emit_state()
                 break
 
-    # --- Shared Bidirectional Data Callbacks ---
+    # --- Smart Empty-Line 'ok' Guard (Sculpfun TS1 / ESP32 compatibility) ---
 
-    def _handle_host_tx(self, data: bytes) -> None:
-        self._emit_console("TX", data)
-        if self._transport is not None:
-            self._transport.send(data)
+    def _cancel_empty_ok_guard(self) -> None:
+        with self._empty_ok_lock:
+            timer = self._empty_ok_timer
+            self._empty_ok_timer = None
+            self._pending_empty_oks = 0
+            self._tx_line_has_content = False
+            self._rx_ok_tail.clear()
+        if timer is not None:
+            timer.cancel()
 
-    def _handle_laser_rx(self, data: bytes) -> None:
-        self._emit_console("RX", data)
+    def _track_outgoing_empty_lines(self, data: bytes) -> None:
+        """Detect empty lines ('\\n', '\\r\\n', '?\\n') without touching real G-code."""
+        empty_newlines = 0
+        with self._empty_ok_lock:
+            for b in data:
+                # GRBL single-byte realtime commands do not enter GRBL's line buffer
+                if b in (ord("?"), ord("!"), ord("~"), 0x18, 0x85):
+                    continue
+                if b == ord("\r"):
+                    continue
+                if b == ord("\n"):
+                    if not self._tx_line_has_content:
+                        empty_newlines += 1
+                    self._tx_line_has_content = False
+                elif b not in (ord(" "), ord("\t")):
+                    self._tx_line_has_content = True
+
+            if empty_newlines > 0:
+                self._pending_empty_oks += empty_newlines
+                if self._empty_ok_timer is not None:
+                    self._empty_ok_timer.cancel()
+                self._empty_ok_timer = threading.Timer(0.22, self._synthesize_missing_empty_oks)
+                self._empty_ok_timer.daemon = True
+                self._empty_ok_timer.start()
+
+    def _consume_real_oks(self, data: bytes) -> None:
+        """Cancel pending empty-line synthesis whenever the real controller replies 'ok'."""
+        with self._empty_ok_lock:
+            if self._pending_empty_oks <= 0:
+                return
+            self._rx_ok_tail.extend(data)
+            if len(self._rx_ok_tail) > 512:
+                del self._rx_ok_tail[: len(self._rx_ok_tail) - 256]
+            while self._pending_empty_oks > 0:
+                idx = self._rx_ok_tail.find(b"ok\r\n")
+                step = 4
+                if idx == -1:
+                    idx = self._rx_ok_tail.find(b"ok\n")
+                    step = 3
+                if idx == -1:
+                    break
+                del self._rx_ok_tail[: idx + step]
+                self._pending_empty_oks -= 1
+            if self._pending_empty_oks <= 0 and self._empty_ok_timer is not None:
+                self._empty_ok_timer.cancel()
+                self._empty_ok_timer = None
+
+    def _synthesize_missing_empty_oks(self) -> None:
+        with self._empty_ok_lock:
+            count = self._pending_empty_oks
+            self._pending_empty_oks = 0
+            self._empty_ok_timer = None
+            self._rx_ok_tail.clear()
+        if count <= 0 or not self._running or not self._tcp_connected:
+            return
+        payload = b"ok\r\n" * count
+        self._log(
+            "INFO",
+            f"Controller ignored {count} empty line(s) (e.g. '?\\n') — sent 'ok' to prevent Busy lock.",
+        )
+        self._deliver_to_host(payload)
+
+    def _deliver_to_host(self, data: bytes) -> None:
         if self._usbip_server is not None:
             self._usbip_server.push_rx_data(data)
         elif self._serial_port is not None:
@@ -414,6 +489,19 @@ class LaserWifiBridge:
                     self._serial_port.write(data)
                 except Exception as exc:
                     self._log("WARN", f"Serial write error: {exc}")
+
+    # --- Shared Bidirectional Data Callbacks ---
+
+    def _handle_host_tx(self, data: bytes) -> None:
+        self._emit_console("TX", data)
+        self._track_outgoing_empty_lines(data)
+        if self._transport is not None:
+            self._transport.send(data)
+
+    def _handle_laser_rx(self, data: bytes) -> None:
+        self._emit_console("RX", data)
+        self._consume_real_oks(data)
+        self._deliver_to_host(data)
 
     def _handle_tcp_status(self, text: str, connected: bool) -> None:
         with self._lock:
