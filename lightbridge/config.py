@@ -38,6 +38,7 @@ class LaserProfile:
     usbip_tcp_port: int = 3240
     auto_reconnect: bool = True
     reset_on_dtr: bool = False  # Optional: send GRBL soft-reset (0x18) on DTR
+    sync_frame_loops: bool = True  # Wait for laser Idle between frame passes (prevents extra loops)
     connect_timeout_s: float = 4.0
 
     @classmethod

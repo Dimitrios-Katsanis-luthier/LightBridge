@@ -1262,7 +1262,19 @@ class LightBridgeApp(tk.Tk):
             activebackground=BG_SURFACE,
             selectcolor=BG_SURFACE,
             font=(FONT_FAMILY, 8),
-        ).grid(row=0, column=1, sticky="w")
+        ).grid(row=0, column=1, sticky="w", padx=(0, 16))
+
+        self.sync_frame_var = tk.BooleanVar(value=True)
+        tk.Checkbutton(
+            opts_row,
+            text="Sync continuous framing",
+            variable=self.sync_frame_var,
+            bg=BG_SURFACE,
+            fg=INK_SECONDARY,
+            activebackground=BG_SURFACE,
+            selectcolor=BG_SURFACE,
+            font=(FONT_FAMILY, 8),
+        ).grid(row=0, column=2, sticky="w")
 
         # =====================================================================
         # Row 4: Primary Action Bar
@@ -1528,6 +1540,7 @@ class LightBridgeApp(tk.Tk):
             self.remote_busid_var.set("")
             self.reconnect_var.set(True)
             self.dtr_reset_var.set(False)
+            self.sync_frame_var.set(True)
             self.feedback_var.set(
                 "Choose a Brand or Quick Port, or click Scan Wi-Fi to detect your laser."
             )
@@ -1556,6 +1569,7 @@ class LightBridgeApp(tk.Tk):
         self.remote_busid_var.set(prof.remote_usbip_busid)
         self.reconnect_var.set(prof.auto_reconnect)
         self.dtr_reset_var.set(prof.reset_on_dtr)
+        self.sync_frame_var.set(prof.sync_frame_loops)
         self._update_transport_controls()
         self._update_backend_controls()
         self._sync_quick_port_display()
@@ -1600,6 +1614,7 @@ class LightBridgeApp(tk.Tk):
         prof.remote_usbip_busid = selected_bus.split(" ", 1)[0] if selected_bus else ""
         prof.auto_reconnect = bool(self.reconnect_var.get())
         prof.reset_on_dtr = bool(self.dtr_reset_var.get())
+        prof.sync_frame_loops = bool(self.sync_frame_var.get())
         return prof
 
     def _on_profile_selected(self, _event=None) -> None:

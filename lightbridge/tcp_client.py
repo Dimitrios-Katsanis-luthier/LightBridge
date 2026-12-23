@@ -83,6 +83,7 @@ class LaserTcpClient:
         self._stop_event = threading.Event()
         self._connected_event = threading.Event()
         self._sock_lock = threading.Lock()
+        self._sock_write_lock = threading.Lock()
         self._sock: Optional[socket.socket] = None
         self._tx_queue: "queue.Queue[bytes]" = queue.Queue(maxsize=4096)
 
@@ -133,6 +134,42 @@ class LaserTcpClient:
             self._tx_queue.put(transformed, timeout=2.0)
         except queue.Full:
             self._log("WARN", "TX buffer full — laser not keeping up or disconnected.")
+
+    def flush_tx(self) -> int:
+        """Discard any pending queued TX chunks (used on Ctrl-X soft-reset or Jog Cancel)."""
+        dropped = 0
+        while True:
+            try:
+                self._tx_queue.get_nowait()
+                dropped += 1
+            except queue.Empty:
+                break
+        return dropped
+
+    def send_realtime(self, data: bytes) -> None:
+        """Send urgent GRBL real-time bytes ('?', '!', '~', 0x18, 0x85) ahead of queued TX."""
+        if not data or self._stop_event.is_set():
+            return
+        if 0x18 in data or 0x85 in data:
+            self.flush_tx()
+        transformed = self._filter.process_to_laser(data)
+        with self._sock_lock:
+            sock = self._sock
+        if sock is None:
+            self.send(data)
+            return
+        try:
+            self._write_socket(sock, transformed)
+            with self._stats_lock:
+                self._stats.tx_bytes += len(transformed)
+                self._rate_tx_acc += len(transformed)
+        except OSError:
+            self._close_socket(sock)
+            self.send(data)
+
+    def _write_socket(self, sock: socket.socket, payload: bytes) -> None:
+        with self._sock_write_lock:
+            sock.sendall(payload)
 
     def is_connected(self) -> bool:
         with self._stats_lock:
@@ -252,7 +289,7 @@ class LaserTcpClient:
                 clean, reply = self._filter.process_from_laser(chunk)
                 if reply:
                     try:
-                        sock.sendall(reply)
+                        self._write_socket(sock, reply)
                     except OSError:
                         break
                 if clean:
@@ -299,7 +336,7 @@ class LaserTcpClient:
                 if sock is None or self._stop_event.is_set():
                     break
                 try:
-                    sock.sendall(data)
+                    self._write_socket(sock, data)
                     with self._stats_lock:
                         self._stats.tx_bytes += len(data)
                         self._rate_tx_acc += len(data)

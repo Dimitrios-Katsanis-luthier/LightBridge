@@ -155,6 +155,115 @@ class TestEndToEndBridge(unittest.TestCase):
         finally:
             bridge._cancel_empty_ok_guard()
 
+    def test_continuous_framing_sync_holds_closing_g90_until_idle(self) -> None:
+        """Exact Sculpfun TS1 Continuous Framing sequence (buffered + synchronous)."""
+        sent_normal: list[bytes] = []
+        sent_rt: list[bytes] = []
+        delivered = bytearray()
+
+        class _FakeTransport:
+            def send(self, d: bytes) -> None:
+                sent_normal.append(d)
+
+            def send_realtime(self, d: bytes) -> None:
+                sent_rt.append(d)
+
+        bridge = LaserWifiBridge(LaserProfile(host="127.0.0.1", port=8080, sync_frame_loops=True))
+        bridge.FRAME_SYNC_INITIAL_DELAY_S = 0.03
+        bridge.FRAME_SYNC_POLL_INTERVAL_S = 0.03
+        bridge.FRAME_SYNC_NO_REPLY_TIMEOUT_S = 0.25
+        bridge._running = True
+        bridge._tcp_connected = True
+        bridge._transport = _FakeTransport()
+        bridge._deliver_to_host = lambda d: delivered.extend(d)  # type: ignore[method-assign]
+
+        try:
+            # Send full 7-line buffered frame pass (exact sequence from Sculpfun TS1 log)
+            frame_pass = (
+                b"G00 G17 G40 G21 G54\n"
+                b"G90\n"
+                b"G1 X107Y469S0F6000\n"
+                b"G1 Y365\n"
+                b"G1 X253\n"
+                b"G1 Y469\n"
+                b"G90\n"
+            )
+            bridge._handle_host_tx(frame_pass)
+
+            # All 4 motion lines must be forwarded immediately; closing G90 must be held!
+            forwarded = b"".join(sent_normal)
+            self.assertIn(b"G1 X107Y469S0F6000\n", forwarded)
+            self.assertIn(b"G1 Y469\n", forwarded)
+            self.assertEqual(forwarded.count(b"G90\n"), 1)  # Opening G90 only
+            self.assertTrue(bridge._frame_sync_holding)
+
+            # Wait for internal '?' poll
+            deadline = time.monotonic() + 0.5
+            while b"?" not in sent_rt and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertIn(b"?", sent_rt)
+
+            # Controller replies ok for moves + <Run|...> to internal poll -> still held, <Run> suppressed
+            bridge._handle_laser_rx(b"ok\r\n<Run|WPos:247.375,469.000,0.000|FS:6000,0>\r\n")
+            self.assertTrue(bridge._frame_sync_holding)
+            self.assertIn(b"ok\r\n", delivered)
+            self.assertNotIn(b"<Run|", delivered)
+
+            # Controller finishes physical frame and replies <Idle|...> -> closing G90 released!
+            bridge._handle_laser_rx(b"<Idle|WPos:253.000,469.000,0.000|FS:0,0>\r\n")
+            self.assertFalse(bridge._frame_sync_holding)
+            self.assertEqual(b"".join(sent_normal).count(b"G90\n"), 2)
+        finally:
+            bridge._abort_frame_sync(discard_held=True)
+            bridge._cancel_empty_ok_guard()
+
+    def test_continuous_framing_sync_bypassed_for_jobs_and_aborted_on_ctrl_x(self) -> None:
+        sent_normal: list[bytes] = []
+        sent_rt: list[bytes] = []
+
+        class _FakeTransport:
+            def send(self, d: bytes) -> None:
+                sent_normal.append(d)
+
+            def send_realtime(self, d: bytes) -> None:
+                sent_rt.append(d)
+
+        bridge = LaserWifiBridge(LaserProfile(host="127.0.0.1", port=8080, sync_frame_loops=True))
+        bridge.FRAME_SYNC_INITIAL_DELAY_S = 0.03
+        bridge.FRAME_SYNC_POLL_INTERVAL_S = 0.03
+        bridge._running = True
+        bridge._tcp_connected = True
+        bridge._transport = _FakeTransport()
+
+        try:
+            # 1. Normal job ending with G90 + M2 in same chunk must NEVER be held
+            job = b"G00 G17 G40 G21 G54\nG90\nG1 X50 Y50 S500 F3000\nM5\nG90\nM2\n"
+            bridge._handle_host_tx(job)
+            self.assertFalse(bridge._frame_sync_holding)
+            self.assertEqual(b"".join(sent_normal), job)
+
+            # 2. Large engraving job (>120 motion lines) must NEVER hold a mid-job G90
+            sent_normal.clear()
+            big_job = [b"G00 G17 G40 G21 G54\n", b"G90\n", b"G91\n"]
+            big_job.extend(f"G1 X1 S500\n".encode() for _ in range(130))
+            big_job.append(b"G90\n")
+            bridge._handle_host_tx(b"".join(big_job))
+            self.assertFalse(bridge._frame_sync_holding)
+
+            # 3. Ctrl-X (0x18) while holding a frame pass must immediately abort and flush
+            sent_normal.clear()
+            sent_rt.clear()
+            bridge._handle_host_tx(b"G00 G17 G40 G21 G54\nG90\nG1 X10 Y10 S0 F6000\nG90\n")
+            self.assertTrue(bridge._frame_sync_holding)
+            bridge._handle_host_tx(b"\x18")
+            self.assertFalse(bridge._frame_sync_holding)
+            self.assertIn(b"\x18", sent_rt)
+            # Held closing G90 was discarded, never sent after Ctrl-X
+            self.assertEqual(b"".join(sent_normal).count(b"G90\n"), 1)
+        finally:
+            bridge._abort_frame_sync(discard_held=True)
+            bridge._cancel_empty_ok_guard()
+
     def test_config_roundtrip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "config.json"

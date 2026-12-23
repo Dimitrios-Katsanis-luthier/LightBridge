@@ -247,6 +247,28 @@ class WebSocketGrblClient:
         except queue.Full:
             self._log("WARN", "WebSocket TX queue full — laser not keeping up.")
 
+    def flush_tx(self) -> int:
+        dropped = 0
+        while True:
+            try:
+                self._tx_queue.get_nowait()
+                dropped += 1
+            except queue.Empty:
+                break
+        return dropped
+
+    def send_realtime(self, data: bytes) -> None:
+        if not data or self._stop_event.is_set():
+            return
+        if 0x18 in data or 0x85 in data:
+            self.flush_tx()
+        if self._send_raw_frame(OPCODE_TEXT, data):
+            with self._stats_lock:
+                self._stats.tx_bytes += len(data)
+                self._rate_tx_acc += len(data)
+        else:
+            self.send(data)
+
     def is_connected(self) -> bool:
         with self._stats_lock:
             return self._stats.tcp_connected
