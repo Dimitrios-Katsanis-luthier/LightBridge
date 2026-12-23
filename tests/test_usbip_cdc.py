@@ -191,12 +191,22 @@ class TestUsbIpCdcServer(unittest.TestCase):
             (u_status,) = struct.unpack(">i", ret_u[20:24])
             self.assertEqual((u_cmd, u_seq, u_status), (USBIP_RET_UNLINK, 11, USBIP_STATUS_ECONNRESET))
 
-            # 11. Carrier state queued before Interrupt IN arrives immediately on EP 1 IN
+            # 11. Carrier state queued before Interrupt IN arrives once, then 2nd EP 1 IN parks cleanly
             self.server.notify_carrier_state(True)
             _send_submit(sock, 12, USBIP_DIR_IN, 1, 16)
             seq, st, act, notif = _read_ret_submit(sock, True)
             self.assertEqual((seq, st, act), (12, USBIP_STATUS_OK, 10))
             self.assertEqual(notif[8:10], b"\x03\x00")  # DCD | DSR asserted
+
+            # 2nd EP 1 IN must park (not loop!) until explicitly unlinked
+            _send_submit(sock, 13, USBIP_DIR_IN, 1, 16)
+            time.sleep(0.03)
+            unlink_pkt = struct.pack(">IIIIII24s", USBIP_CMD_UNLINK, 14, 0x00010001, 0, 0, 13, b"\x00" * 24)
+            sock.sendall(unlink_pkt)
+            ret_u2 = _recv_exact(sock, 48)
+            u_cmd, u_seq, _, _, _ = struct.unpack(">IIIII", ret_u2[:20])
+            (u_status,) = struct.unpack(">i", ret_u2[20:24])
+            self.assertEqual((u_cmd, u_seq, u_status), (USBIP_RET_UNLINK, 14, USBIP_STATUS_ECONNRESET))
 
 
 if __name__ == "__main__":

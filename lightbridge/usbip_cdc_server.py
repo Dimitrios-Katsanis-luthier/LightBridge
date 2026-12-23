@@ -407,13 +407,16 @@ class UsbIpCdcServer:
         for sock, seqnum, chunk in to_send:
             self._send_ret_submit(sock, seqnum, USBIP_STATUS_OK, chunk)
 
-    def notify_carrier_state(self, connected: bool) -> None:
-        """Send a USB CDC SERIAL_STATE interrupt notification (DCD + DSR)."""
+    def notify_carrier_state(self, connected: bool, force: bool = False) -> None:
+        """Send a USB CDC SERIAL_STATE interrupt notification (DCD + DSR) on state change."""
         state_bits = 0x0003 if connected else 0x0000  # bRxCarrier | bTxCarrier
         payload = struct.pack("<BBHHHH", 0xA1, 0x20, 0x0000, 0x0000, 0x0002, state_bits)
         target: Optional[Tuple[socket.socket, int, bytes]] = None
         with self._session_lock:
+            changed = force or (connected != self._carrier_online)
             self._carrier_online = connected
+            if not changed:
+                return
             if self._attached and self._active_sock is not None and self._pending_int_in:
                 urb = self._pending_int_in.popleft()
                 self._carrier_dirty = False
@@ -638,11 +641,11 @@ class UsbIpCdcServer:
             self._handle_ep0_control(sock, seqnum, direction, transfer_buffer_length, setup, out_data)
             return
 
-        # Endpoint 1 IN: CDC Interrupt Notification pipe
+        # Endpoint 1 IN: CDC Interrupt Notification pipe (only complete on state change!)
         if ep == (EP_INT_IN & 0x0F) and direction == USBIP_DIR_IN:
             immediate_state: Optional[bytes] = None
             with self._session_lock:
-                if self._carrier_dirty or self._carrier_online:
+                if self._carrier_dirty:
                     state_bits = 0x0003 if self._carrier_online else 0x0000
                     payload = struct.pack("<BBHHHH", 0xA1, 0x20, 0x0000, 0x0000, 0x0002, state_bits)
                     immediate_state = payload[:transfer_buffer_length]
@@ -782,8 +785,8 @@ class UsbIpCdcServer:
                     except Exception:
                         pass
                 self._send_ret_submit(sock, seqnum, USBIP_STATUS_OK, b"", actual_length=0)
-                if self._dtr and self._carrier_online:
-                    self.notify_carrier_state(True)
+                if self._dtr and not prev_dtr and self._carrier_online:
+                    self.notify_carrier_state(True, force=True)
                 return
 
             if b_request == CDC_SEND_BREAK:

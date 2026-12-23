@@ -1336,6 +1336,7 @@ class LightBridgeApp(tk.Tk):
                 ("?", lambda: self._send_console_cmd("?")),
                 ("$I", lambda: self._send_console_cmd("$I")),
                 ("Reset", lambda: self._send_console_cmd("\x18")),
+                ("Copy", self._copy_console),
                 ("Clear", self._clear_console),
             ],
             start=1,
@@ -2000,6 +2001,14 @@ class LightBridgeApp(tk.Tk):
             return
         self.cmd_var.set("")
         self._send_console_cmd(text)
+
+    def _copy_console(self) -> None:
+        text = self.console_text.get("1.0", "end-1c")
+        if text:
+            self.clipboard_clear()
+            self.clipboard_append(text)
+            self.feedback_var.set("Copied console log to clipboard.")
+            self.feedback_lbl.configure(fg=ACCENT_OK)
 
     def _clear_console(self) -> None:
         self.console_text.configure(state="normal")
