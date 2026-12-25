@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sculpfun TS1 — Wireless Control</title>
+<style>
+:root{
+  --bg:#f5f7fb; --card:#ffffff; --soft:#eaeff7; --border:#d6deea;
+  --ink:#222834; --dim:#6c7789; --blue:#2c60e0; --blue-lt:#e6eefe;
+  --green:#34b26c; --orange:#e87222; --red:#da3c3c; --console:#141820;
+  --shadow:0 2px 10px rgba(24,36,64,.06);
+}
+[data-theme="dark"]{
+  --bg:#23272f; --card:#303642; --soft:#3c4452; --border:#4c566a;
+  --ink:#eceff4; --dim:#9ea8b8; --blue:#4882ee; --blue-lt:#36445e;
+  --green:#3abc76; --orange:#ee8a34; --red:#dc4444; --console:#191d24;
+  --shadow:0 4px 16px rgba(0,0,0,.25);
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);transition:background .15s,color .15s}
+button,input,select{font:inherit;color:inherit}
+
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 18px;background:var(--card);border-bottom:1px solid var(--border);box-shadow:var(--shadow)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;letter-spacing:.02em}
+.brand-mark{width:30px;height:30px;border-radius:8px;background:var(--blue);color:#fff;display:grid;place-items:center;font-weight:900}
+.status-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:8px}
+.pill{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:var(--soft);border:1px solid var(--border);color:var(--ink)}
+.pill.ok{background:rgba(58,188,118,.18);border-color:var(--green);color:var(--green)}
+.pill.warn{background:rgba(238,138,52,.18);border-color:var(--orange);color:var(--orange)}
+.pill.coord{font-family:ui-monospace,Consolas,monospace}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+
+.tabs{display:flex;gap:6px;padding:12px 18px 0;max-width:1280px;margin:0 auto;flex-wrap:wrap}
+.tab{padding:8px 16px;border-radius:9px;border:1px solid var(--border);background:var(--card);color:var(--dim);font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.tab:hover{color:var(--ink)}
+.tab.active{background:var(--blue);border-color:var(--blue);color:#fff}
+
+.wrap{max-width:1280px;margin:0 auto;padding:14px 18px 28px}
+.pane{display:none}
+.pane.active{display:block}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.grid-ctrl3{display:grid;grid-template-columns:300px 1fr 370px;gap:14px;align-items:start}
+.grid-files3{display:grid;grid-template-columns:1.25fr 1fr 340px;gap:14px;align-items:start}
+@media(max-width:1100px){.grid-ctrl3,.grid-files3{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){.grid2,.grid-ctrl3,.grid-files3{grid-template-columns:1fr}}
+
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;box-shadow:var(--shadow)}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;font-size:14px;font-weight:800;letter-spacing:.01em}
+.sub{color:var(--dim);font-size:12px;font-weight:500}
+
+.btn{padding:7px 12px;border-radius:8px;border:1px solid var(--border);background:var(--soft);color:var(--ink);font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:filter .12s}
+.btn:hover{filter:brightness(1.08)}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.ok{background:var(--green);border-color:var(--green);color:#fff}
+.btn.warn{background:var(--orange);border-color:var(--orange);color:#fff}
+.btn.red{background:var(--red);border-color:var(--red);color:#fff}
+.btn.sm{padding:5px 9px;font-size:12px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.in{background:var(--soft);border:1px solid var(--border);border-radius:8px;padding:7px 10px;min-width:0}
+.in:focus{outline:2px solid var(--blue);border-color:var(--blue)}
+.in.num{width:84px;font-family:ui-monospace,Consolas,monospace;font-weight:700}
+.in.grow{flex:1}
+
+.wheel-wrap{display:flex;flex-direction:column;align-items:center;gap:9px}
+.wheel-svg{width:176px;height:176px;user-select:none}
+.w-sec{fill:var(--blue);cursor:pointer;transition:filter .1s}
+.w-sec:hover{filter:brightness(1.12)}
+.w-sec:active{filter:brightness(1.28)}
+.w-home{fill:var(--card);stroke:var(--border);stroke-width:2;cursor:pointer}
+.w-home:hover{fill:var(--blue-lt)}
+
+.act-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.act-tile{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:10px;border:1px solid var(--border);background:var(--soft);cursor:pointer;font-weight:700;text-align:left;font-size:13px}
+.act-tile.on{border-color:var(--green);background:rgba(58,188,118,.15);color:var(--green)}
+.act-dot{width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;flex-shrink:0}
+.act-tile.on .act-dot{background:var(--green)}
+
+.ov-box{background:var(--soft);border:1px solid var(--border);border-radius:10px;padding:8px 11px;margin-top:8px}
+.ov-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;font-weight:700;margin-bottom:5px}
+input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}
+
+.dropzone{border:2px dashed var(--border);border-radius:10px;padding:12px;text-align:center;background:var(--soft);cursor:pointer;margin-bottom:10px}
+.dropzone:hover{border-color:var(--blue)}
+.file-list{display:flex;flex-direction:column;gap:8px;max-height:470px;overflow-y:auto}
+.frow{background:var(--soft);border:1px solid var(--border);border-radius:9px;padding:11px 13px;display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer}
+.frow:hover{border-color:var(--blue)}
+.frow.sel{border-color:var(--blue);background:var(--blue-lt)}
+.fname{font-weight:700;word-break:break-word;display:flex;align-items:center;gap:9px;font-size:14px}
+.prog-track{height:14px;border-radius:999px;background:var(--soft);border:1px solid var(--border);overflow:hidden}
+.prog-fill{height:100%;background:var(--blue);width:0%;transition:width .25s}
+
+/* Fixed stationary console height with dedicated vertical scrollbar — NEVER stretches! */
+.console-out{height:316px;max-height:316px;min-height:316px;overflow-y:auto;overflow-x:hidden;background:var(--console);color:#d7e2f2;border:1px solid var(--border);border-radius:10px;padding:10px;font:12px/1.46 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+.console-files{height:470px;max-height:470px;min-height:470px;font-size:12px}
+.c-tx{color:#7cc4ff} .c-rx{color:#9ee39e} .c-err{color:#ff8a8a}
+.grbl-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.grbl-tbl th,.grbl-tbl td{padding:6px 8px;border-bottom:1px solid var(--border);text-align:left}
+.grbl-tbl input{width:88px;padding:4px 6px}
+
+.sw{position:relative;display:inline-block;width:46px;height:24px}
+.sw input{opacity:0;width:0;height:0}
+.sw span{position:absolute;inset:0;border-radius:999px;background:var(--soft);border:1px solid var(--border);cursor:pointer;transition:.15s}
+.sw span:before{content:"";position:absolute;width:18px;height:18px;left:2px;top:2px;border-radius:50%;background:#fff;transition:.15s}
+.sw input:checked+span{background:var(--green);border-color:var(--green)}
+.sw input:checked+span:before{transform:translateX(22px)}
+
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--soft);padding:4px;border-radius:9px;border:1px solid var(--border);margin-bottom:10px}
+.seg button{padding:7px;border:0;border-radius:7px;background:transparent;color:var(--dim);font-weight:700;cursor:pointer}
+.seg button.active{background:var(--blue);color:#fff}
+.net-item{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--soft);margin-top:6px;cursor:pointer}
+.net-item:hover{border-color:var(--blue)}
+.chk{display:inline-flex;align-items:center;gap:5px;font-weight:700;cursor:pointer;user-select:none;font-size:12.5px}
+.xy-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.xy-box{background:var(--soft);border:1px solid var(--border);border-radius:9px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;font-family:ui-monospace,Consolas,monospace}
+.xy-box b{color:var(--blue);font-size:16px}
+.xy-box span{font-size:18px;font-weight:800}
+.lang-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.lang-btn{padding:16px;border-radius:10px;border:1px solid var(--border);background:var(--soft);font-weight:700;font-size:15px;cursor:pointer;text-align:center}
+.lang-btn.active{background:var(--blue);border-color:var(--blue);color:#fff}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">S</div>
+    <div>SCULPFUN TS1</div>
+  </div>
+  <div class="status-bar">
+    <span id="st-badge" class="pill ok">Idle</span>
+    <span id="st-pos" class="pill coord">X: 0.0 &nbsp; Y: 0.0</span>
+    <span id="st-net" class="pill">192.168.4.1 &middot; TCP :23 / :8080</span>
+  </div>
+  <div class="top-actions">
+    <button class="btn sm pri" id="btn-usb-reconn" onclick="reconnectUsb()" title="Reset STM32 USB-A Host">Reconnect USB</button>
+    <button class="btn sm" id="theme-btn" onclick="toggleTheme()">Light UI</button>
+    <button class="btn red" data-i18n="stop" onclick="apiPost('/api/stop')">STOP</button>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" data-i18n="tab_ctrl" onclick="openTab('ctrl',this)">Control</button>
+  <button class="tab" data-i18n="tab_files" onclick="openTab('files',this)">SD Files &amp; Engraving</button>
+  <button class="tab" data-i18n="tab_settings" onclick="openTab('settings',this)">Settings</button>
+  <button class="tab" data-i18n="tab_wifi" onclick="openTab('wifi',this)">Wi-Fi</button>
+  <button class="tab" data-i18n="tab_lang" onclick="openTab('lang',this)">Language</button>
+  <button class="tab" data-i18n="tab_about" onclick="openTab('about',this)">About</button>
+</nav>
+
+<main class="wrap">
+  <!-- ================= TAB 1: CONTROL (WITH STATIONARY INLINE CONSOLE) ================= -->
+  <section id="tab-ctrl" class="pane active">
+    <div class="grid-ctrl3">
+      <!-- Column 1: Jog Wheel + Distance & Speed Sliders -->
+      <div class="card wheel-wrap">
+        <div class="card-h" style="width:100%"><span data-i18n="jog_title">Jog &amp; Homing</span><span class="sub">X / Y</span></div>
+        <svg class="wheel-svg" viewBox="0 0 200 200">
+          <path class="w-sec" d="M100,100 L35,35 A92,92 0 0,1 165,35 Z" onclick="jog(0,1)"/>
+          <path class="w-sec" d="M100,100 L165,35 A92,92 0 0,1 165,165 Z" onclick="jog(1,0)"/>
+          <path class="w-sec" d="M100,100 L165,165 A92,92 0 0,1 35,165 Z" onclick="jog(0,-1)"/>
+          <path class="w-sec" d="M100,100 L35,165 A92,92 0 0,1 35,35 Z" onclick="jog(-1,0)"/>
+          <line x1="35" y1="35" x2="165" y2="165" stroke="rgba(255,255,255,.28)" stroke-width="2"/>
+          <line x1="165" y1="35" x2="35" y2="165" stroke="rgba(255,255,255,.28)" stroke-width="2"/>
+          <polygon points="100,26 90,40 110,40" fill="#fff" pointer-events="none"/>
+          <polygon points="100,174 90,160 110,160" fill="#fff" pointer-events="none"/>
+          <polygon points="26,100 40,90 40,110" fill="#fff" pointer-events="none"/>
+          <polygon points="174,100 160,90 160,110" fill="#fff" pointer-events="none"/>
+          <circle class="w-home" cx="100" cy="100" r="36" onclick="sendCmd('$H')"/>
+          <path d="M100,82 L84,96 L88,96 L88,112 L96,112 L96,102 L104,102 L104,112 L112,112 L112,96 L116,96 Z" fill="var(--blue)" pointer-events="none"/>
+        </svg>
+        <div class="ov-box" style="width:100%;margin-top:0">
+          <div class="ov-head"><span data-i18n="distance">Distance (mm)</span><input id="jog-dist-num" class="in num" style="width:62px;padding:2px 6px" type="number" min="0.1" max="100" step="0.1" value="10" oninput="document.getElementById('jog-dist').value=this.value"></div>
+          <input id="jog-dist" type="range" min="0.1" max="100" step="0.1" value="10" oninput="document.getElementById('jog-dist-num').value=this.value">
+          <div class="row" style="margin-top:4px">
+            <button class="btn sm" onclick="setDist(1)">1</button>
+            <button class="btn sm pri" onclick="setDist(10)">10</button>
+            <button class="btn sm" onclick="setDist(50)">50</button>
+          </div>
+        </div>
+        <div class="ov-box" style="width:100%;margin-top:0">
+          <div class="ov-head"><span data-i18n="speed">Speed (mm/min)</span><input id="jog-spd-num" class="in num" style="width:62px;padding:2px 6px" type="number" min="100" max="6000" step="100" value="3000" oninput="document.getElementById('jog-spd').value=this.value"></div>
+          <input id="jog-spd" type="range" min="100" max="6000" step="100" value="3000" oninput="document.getElementById('jog-spd-num').value=this.value">
+        </div>
+      </div>
+
+      <!-- Column 2: Clean Coordinates (X / Y only!) + Go To + Machine Controls -->
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="card">
+          <div class="card-h"><span data-i18n="coords_goto">Coordinates &amp; Go To</span><span class="sub">mm</span></div>
+          <div class="xy-grid">
+            <div class="xy-box"><b>X</b><span id="p-wx">0.0</span></div>
+            <div class="xy-box"><b>Y</b><span id="p-wy">0.0</span></div>
+          </div>
+          <div class="row">
+            <label><strong>X</strong></label><input id="goto-x" class="in num" type="number" step="0.5" placeholder="mm">
+            <label><strong>Y</strong></label><input id="goto-y" class="in num" type="number" step="0.5" placeholder="mm">
+            <button class="btn pri" data-i18n="goto" onclick="goToXY()">Go To</button>
+            <button class="btn" data-i18n="set_zero" onclick="sendCmd('G92 X0 Y0')">Set 0,0</button>
+            <button class="btn" data-i18n="home" onclick="sendCmd('$H')">Home</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><span data-i18n="machine_ctrl">Machine Controls</span><span class="sub" data-i18n="air_laser">Air &amp; Laser</span></div>
+          <div class="act-grid">
+            <button id="btn-limit" class="act-tile on" onclick="sendCmd('$21=1')">
+              <span class="act-dot">&#9638;</span><div><div data-i18n="limit">Limit</div><div class="sub">Hard Limits</div></div>
+            </button>
+            <button class="act-tile" onclick="sendCmd('$X')">
+              <span class="act-dot">&#8635;</span><div><div data-i18n="reset">Reset</div><div class="sub">Unlock ($X)</div></div>
+            </button>
+            <button id="btn-air" class="act-tile" onclick="toggleAir()">
+              <span class="act-dot">&#8779;</span><div><div data-i18n="air_assist">Air Assist</div><div class="sub" id="air-sub">OFF (M9)</div></div>
+            </button>
+            <button id="btn-laser" class="act-tile" onclick="toggleFocus()">
+              <span class="act-dot">&#10035;</span><div><div data-i18n="laser_focus">Laser Focus</div><div class="sub" id="laser-sub">OFF</div></div>
+            </button>
+          </div>
+          <div id="laser-pwr-box" class="ov-box" style="display:none">
+            <div class="ov-head">
+              <span data-i18n="laser_pwr">Laser / Framing Power</span>
+              <span id="pwr-lbl" style="color:var(--orange)">0.5% (S5)</span>
+            </div>
+            <div class="row">
+              <button class="btn sm" onclick="stepPower(-0.1)">-</button>
+              <input id="pwr-rng" type="range" min="0" max="5" step="0.1" value="0.5" style="flex:1" oninput="previewPwr()" onchange="savePwr()">
+              <button class="btn sm" onclick="stepPower(0.1)">+</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Column 3: Stationary Fixed-Size Live GRBL Console -->
+      <div class="card">
+        <div class="card-h">
+          <span data-i18n="console">Console</span>
+          <div class="row">
+            <label class="chk"><input id="con-auto" type="checkbox" checked> Auto</label>
+            <label class="chk"><input id="con-verb" type="checkbox" checked> Verbose</label>
+            <button class="btn sm" data-i18n="clear" onclick="document.getElementById('con-out').textContent=''">Clear</button>
+          </div>
+        </div>
+        <div class="row" style="margin-bottom:8px">
+          <button class="btn sm" onclick="sendCmd('?')">?</button>
+          <button class="btn sm" onclick="sendCmd('$I')">$I</button>
+          <button class="btn sm" onclick="sendCmd('$$')">$$</button>
+          <button class="btn sm" onclick="sendCmd('$#')">$#</button>
+          <button class="btn sm" onclick="sendCmd('$X')">$X</button>
+        </div>
+        <div id="con-out" class="console-out"></div>
+        <div class="row" style="margin-top:8px">
+          <input id="con-in" class="in grow" placeholder="Send Command..." onkeydown="if(event.key==='Enter')sendConInput()">
+          <button class="btn pri" data-i18n="send" onclick="sendConInput()">Send</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 2: SD FILES & ENGRAVING (3-COL: BIG FILES | ACTIONS+PROGRESS | CONSOLE RIGHT) ================= -->
+  <section id="tab-files" class="pane">
+    <div class="grid-files3">
+      <!-- Column 1 (Left — Bigger Files List) -->
+      <div class="card">
+        <div class="card-h">
+          <span data-i18n="sd_files">SD Files</span>
+          <div class="row">
+            <span id="sd-cap" class="sub">SD: --</span>
+            <button class="btn sm" data-i18n="refresh" onclick="loadSdFiles()">Refresh</button>
+          </div>
+        </div>
+        <div class="dropzone" onclick="document.getElementById('sd-up').click()">
+          <input id="sd-up" type="file" accept=".gcode,.gc,.nc,.gco,.txt" style="display:none" onchange="uploadSd(this.files[0])">
+          <strong data-i18n="upload_hint">Click or drop G-code file here to upload to MicroSD</strong>
+          <div id="up-stat" class="sub" style="margin-top:3px">.gcode, .gc, .nc</div>
+        </div>
+        <div id="sd-grid" class="file-list"></div>
+      </div>
+
+      <!-- Column 2 (Middle — Selected File & Framing ON TOP of Engraving Progress) -->
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="card">
+          <div class="card-h"><span data-i18n="selected_file">Selected File &amp; Framing</span><span id="sel-file-lbl" class="sub">None selected</span></div>
+          <div class="row" style="width:100%">
+            <button class="btn pri" data-i18n="home" onclick="sendCmd('$H')">Home</button>
+            <button id="btn-frame" class="btn warn" data-i18n="frame" onclick="toggleFrame()">Frame</button>
+            <button id="btn-start" class="btn ok" data-i18n="start" onclick="startSelectedSd()">Start</button>
+            <button class="btn" data-i18n="delete" style="margin-left:auto;color:var(--red);border-color:rgba(220,68,68,.45)" onclick="deleteSelectedSd()">Delete</button>
+          </div>
+          <div class="row" style="margin-top:9px">
+            <label class="chk"><input id="chk-cont" type="checkbox" onchange="saveCont()"> <span data-i18n="cont_frame">Continuous Frame</span></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-h">
+            <div>
+              <div data-i18n="engraving_prog">Engraving Progress</div>
+              <div id="job-name" class="sub">Idle</div>
+            </div>
+            <div class="row">
+              <button id="btn-pause" class="btn sm pri" data-i18n="pause" onclick="togglePause()">Pause</button>
+              <button class="btn sm red" data-i18n="stop" onclick="apiPost('/api/stop')">Stop</button>
+            </div>
+          </div>
+          <div class="ov-head">
+            <span id="job-pct">Progress: 0%</span>
+            <span id="job-time" class="sub">Elapsed: 00:00:00 &middot; Left: --:--:--</span>
+          </div>
+          <div class="prog-track"><div id="job-bar" class="prog-fill"></div></div>
+          <div class="row" style="margin-top:9px">
+            <span class="pill coord" id="job-f">Speed (F): 0</span>
+            <span class="pill coord" id="job-s" style="color:var(--orange)">Power (S): 0</span>
+          </div>
+          <div class="ov-box">
+            <div class="ov-head"><span data-i18n="pwr_override">Laser Power Override</span><span id="ov-pwr-val" style="color:var(--orange)">100%</span></div>
+            <div class="row">
+              <button class="btn sm" onclick="stepOv('pwr',-10)">-10%</button>
+              <input id="ov-pwr" type="range" min="10" max="200" step="10" value="100" style="flex:1;accent-color:var(--orange)" oninput="setOv('pwr',this.value)">
+              <button class="btn sm" onclick="stepOv('pwr',10)">+10%</button>
+            </div>
+          </div>
+          <div class="ov-box">
+            <div class="ov-head"><span data-i18n="spd_override">Feed Speed Override</span><span id="ov-spd-val" style="color:var(--blue)">100%</span></div>
+            <div class="row">
+              <button class="btn sm" onclick="stepOv('spd',-10)">-10%</button>
+              <input id="ov-spd" type="range" min="10" max="200" step="10" value="100" style="flex:1" oninput="setOv('spd',this.value)">
+              <button class="btn sm" onclick="stepOv('spd',10)">+10%</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Column 3 (Right — Dedicated Stationary Console) -->
+      <div class="card">
+        <div class="card-h">
+          <span data-i18n="console">Console</span>
+          <button class="btn sm" data-i18n="clear" onclick="document.getElementById('print-con').textContent=''">Clear</button>
+        </div>
+        <div id="print-con" class="console-out console-files"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 3: SETTINGS ================= -->
+  <section id="tab-settings" class="pane">
+    <div class="grid2">
+      <div class="card">
+        <div class="card-h">
+          <span data-i18n="grbl_settings">GRBL Controller Settings ($$)</span>
+          <button class="btn sm pri" onclick="sendCmd('$$')">Refresh $$</button>
+        </div>
+        <div style="max-height:380px;overflow:auto">
+          <table class="grbl-tbl">
+            <thead><tr><th>Key</th><th>Description</th><th>Value</th><th></th></tr></thead>
+            <tbody id="grbl-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span data-i18n="ts1_sys">TS1 Display &amp; System</span><span class="sub">Synced with touchscreen</span></div>
+        <div class="ov-box" style="margin-top:0">
+          <div class="ov-head"><span data-i18n="brightness">Screen Brightness</span><span id="sys-bl-lbl" style="color:var(--blue)">85%</span></div>
+          <input id="sys-bl" type="range" min="15" max="100" step="5" value="85" oninput="document.getElementById('sys-bl-lbl').textContent=this.value+'%'" onchange="saveSys()">
+        </div>
+        <div class="ov-box">
+          <div class="ov-head"><span data-i18n="frame_pwr">Default Framing Power</span><span id="sys-fp-lbl" style="color:var(--orange)">0.5%</span></div>
+          <input id="sys-fp" type="range" min="0" max="5" step="0.1" value="0.5" oninput="document.getElementById('sys-fp-lbl').textContent=parseFloat(this.value).toFixed(1)+'%'" onchange="saveSys()">
+        </div>
+        <div class="row" style="justify-content:space-between;margin-top:12px">
+          <strong data-i18n="buzzer">Touchscreen Buzzer</strong>
+          <label class="sw"><input id="sys-beep" type="checkbox" checked onchange="saveSys()"><span></span></label>
+        </div>
+        <div class="row" style="justify-content:space-between;margin-top:10px">
+          <strong data-i18n="dark_ts1">Dark UI on Touchscreen</strong>
+          <label class="sw"><input id="sys-dark" type="checkbox" checked onchange="saveSys()"><span></span></label>
+        </div>
+        <div class="row" style="justify-content:space-between;margin-top:10px">
+          <strong>GRBL $30 S-Max</strong>
+          <select id="sys-smax" class="in" onchange="saveSys()"><option value="1000">1000</option><option value="255">255</option></select>
+        </div>
+        <div class="row" style="margin-top:16px;justify-content:flex-end">
+          <button class="btn" data-i18n="reboot" onclick="if(confirm('Reboot TS1?'))sendCmd('[ESP444]RESTART')">Reboot TS1</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 4: WI-FI ================= -->
+  <section id="tab-wifi" class="pane">
+    <div class="card" style="max-width:680px">
+      <div class="card-h"><span data-i18n="wifi_cfg">Wireless Configuration</span><span class="sub">Saved permanently in NVS</span></div>
+      <div class="seg">
+        <button id="seg-sta" class="active" onclick="openWifiSub('sta')">STA (Router Wi-Fi)</button>
+        <button id="seg-ap" onclick="openWifiSub('ap')">AP (Hotspot)</button>
+      </div>
+
+      <div id="wsub-sta">
+        <div class="ov-box" style="margin-top:0;margin-bottom:10px">
+          <div class="row" style="justify-content:space-between">
+            <div><strong id="w-cur-ssid">--</strong><div id="w-cur-ip" style="color:var(--green);font-weight:700;font-size:12.5px">IP: --</div></div>
+            <button class="btn sm pri" data-i18n="scan_wifi" onclick="scanWifi()">Scan Wi-Fi</button>
+          </div>
+        </div>
+        <div class="row"><input id="w-ssid" class="in grow" placeholder="Wi-Fi SSID"></div>
+        <div class="row" style="margin-top:8px">
+          <input id="w-pass" class="in grow" type="password" placeholder="Password (leave blank to keep saved)">
+          <button class="btn sm" id="w-eye" onclick="togglePassEye()">Show</button>
+          <button class="btn ok" data-i18n="save_join" onclick="saveStaWifi()">Save &amp; Join</button>
+        </div>
+        <div id="w-scan-list" style="margin-top:8px"></div>
+      </div>
+
+      <div id="wsub-ap" style="display:none">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px">
+          <strong data-i18n="enable_ap">Enable Direct AP Hotspot</strong>
+          <label class="sw"><input id="w-ap-en" type="checkbox" onchange="saveApWifi()"><span></span></label>
+        </div>
+        <div class="row">
+          <label style="width:86px"><strong data-i18n="ap_name">AP Name:</strong></label>
+          <input id="w-ap-name" class="in grow" value="Sculpfun-TS1" onchange="saveApWifi()">
+        </div>
+        <div class="grid2" style="margin-top:12px">
+          <div class="ov-box" style="margin:0"><div class="sub">IP Address</div><strong style="color:var(--blue);font-size:15px">192.168.4.1</strong></div>
+          <div class="ov-box" style="margin:0"><div class="sub">TCP Ports</div><strong style="color:var(--orange);font-size:15px">23 (Direct) / 8080</strong></div>
+        </div>
+        <div class="sub" style="margin-top:10px">Tip: ESP32 supports STA + AP simultaneously, or you can disable AP here to run STA only.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 5: LANGUAGE ================= -->
+  <section id="tab-lang" class="pane">
+    <div class="card" style="max-width:680px">
+      <div class="card-h"><span data-i18n="tab_lang">Language</span><span class="sub">Synced with TS1 touchscreen</span></div>
+      <div class="lang-grid">
+        <button class="lang-btn" data-lang="en" onclick="setLang('en')">English</button>
+        <button class="lang-btn" data-lang="zh" onclick="setLang('zh')">&#31616;&#20307;&#20013;&#25991;</button>
+        <button class="lang-btn" data-lang="fr" onclick="setLang('fr')">Fran&#231;ais</button>
+        <button class="lang-btn" data-lang="de" onclick="setLang('de')">Deutsch</button>
+        <button class="lang-btn" data-lang="es" onclick="setLang('es')">Espa&#241;ol</button>
+        <button class="lang-btn" data-lang="it" onclick="setLang('it')">Italiano</button>
+        <button class="lang-btn" data-lang="pl" onclick="setLang('pl')">Polski</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 6: ABOUT ================= -->
+  <section id="tab-about" class="pane">
+    <div class="card" style="max-width:680px">
+      <div class="card-h"><span data-i18n="about_title">About Sculpfun TS1</span><span class="sub">Hardware &amp; Firmware Info</span></div>
+      <div class="ov-box" style="margin-top:0"><strong>Board:</strong> Sculpfun Screen V1.1 (ESP32-WROOM-32U + Stock STM32F402 USB Host)</div>
+      <div class="ov-box"><strong>Custom Firmware:</strong> LightBridge TS1 v<span id="about-fw">2.5.2</span> (Clean-room open-source LVGL v8 + Modern WebUI)</div>
+      <div class="ov-box"><strong>Official Stock Reference:</strong> Compatible with Sculpfun TS1 Stock Firmware <strong>VER:1.1.32</strong> (STM32 USB bridge untouched)</div>
+      <div class="ov-box"><strong>Direct Wi-Fi Streaming:</strong> Native TCP Port <strong>23</strong> (GRBL Ethernet/TCP) &amp; Bridge Port <strong>8080</strong></div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn pri" data-i18n="reboot" onclick="if(confirm('Reboot TS1?'))sendCmd('[ESP444]RESTART')">Reboot TS1</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const IS_DEMO = (location.protocol === 'file:');
+const I18N = {
+  en:{tab_ctrl:'Control',tab_files:'SD Files & Engraving',tab_settings:'Settings',tab_wifi:'Wi-Fi',tab_lang:'Language',tab_about:'About',
+      stop:'STOP',jog_title:'Jog & Homing',distance:'Distance (mm)',speed:'Speed (mm/min)',coords_goto:'Coordinates & Go To',
+      goto:'Go To',set_zero:'Set 0,0',home:'Home',machine_ctrl:'Machine Controls',air_laser:'Air & Laser',limit:'Limit',reset:'Reset',
+      air_assist:'Air Assist',laser_focus:'Laser Focus',laser_pwr:'Laser / Framing Power',console:'Console',clear:'Clear',send:'Send',
+      sd_files:'SD Files',refresh:'Refresh',upload_hint:'Click or drop G-code file here to upload to MicroSD',selected_file:'Selected File & Framing',
+      frame:'Frame',start:'Start',delete:'Delete',cont_frame:'Continuous Frame',engraving_prog:'Engraving Progress',pause:'Pause',
+      pwr_override:'Laser Power Override',spd_override:'Feed Speed Override',grbl_settings:'GRBL Controller Settings ($$)',
+      ts1_sys:'TS1 Display & System',brightness:'Screen Brightness',frame_pwr:'Default Framing Power',buzzer:'Touchscreen Buzzer',
+      dark_ts1:'Dark UI on Touchscreen',reboot:'Reboot TS1',wifi_cfg:'Wireless Configuration',scan_wifi:'Scan Wi-Fi',
+      save_join:'Save & Join',enable_ap:'Enable Direct AP Hotspot',ap_name:'AP Name:',about_title:'About Sculpfun TS1'},
+  zh:{tab_ctrl:'\u63a7\u5236',tab_files:'SD\u6587\u4ef6\u4e0e\u96d5\u523b',tab_settings:'\u8bbe\u7f6e',tab_wifi:'Wi-Fi',tab_lang:'\u8bed\u8a00',tab_about:'\u5173\u4e8e',
+      stop:'\u6025\u505c',jog_title:'\u79fb\u52a8\u4e0e\u56de\u96f6',distance:'\u6b65\u8ddd (mm)',speed:'\u901f\u5ea6 (mm/min)',coords_goto:'\u5750\u6807\u4e0e\u5b9a\u4f4d',
+      goto:'\u79fb\u52a8\u5230',set_zero:'\u8bbe\u4e3a0,0',home:'\u56de\u96f6',machine_ctrl:'\u673a\u5668\u63a7\u5236',air_laser:'\u6c14\u6cf5\u4e0e\u6fc0\u5149',limit:'\u9650\u4f4d',reset:'\u89e3\u9501',
+      air_assist:'\u6c14\u6cf5\u8f85\u52a9',laser_focus:'\u5f31\u5149\u5b9a\u4f4d',laser_pwr:'\u5de1\u8fb9/\u5f31\u5149\u529f\u7387',console:'\u63a7\u5236\u53f0',clear:'\u6e05\u7a7a',send:'\u53d1\u9001',
+      sd_files:'SD\u5361\u6587\u4ef6',refresh:'\u5237\u65b0',upload_hint:'\u70b9\u51fb\u6216\u62d6\u653e G-code \u6587\u4ef6\u4e0a\u4f20\u5230 MicroSD',selected_file:'\u5df2\u9009\u6587\u4ef6\u4e0e\u5de1\u8fb9',
+      frame:'\u5de1\u8fb9',start:'\u5f00\u59cb',delete:'\u5220\u9664',cont_frame:'\u8fde\u7eed\u5de1\u8fb9',engraving_prog:'\u96d5\u523b\u8fdb\u5ea6',pause:'\u6682\u505c',
+      pwr_override:'\u529f\u7387\u500d\u7387',spd_override:'\u901f\u5ea6\u500d\u7387',grbl_settings:'GRBL \u53c2\u6570 ($$)',
+      ts1_sys:'TS1 \u663e\u793a\u4e0e\u7cfb\u7edf',brightness:'\u5c4f\u5e55\u4eae\u5ea6',frame_pwr:'\u9ed8\u8ba4\u5de1\u8fb9\u529f\u7387',buzzer:'\u8702\u9e23\u5668',
+      dark_ts1:'\u89e6\u6478\u5c4f\u6df1\u8272\u6a21\u5f0f',reboot:'\u91cd\u542f TS1',wifi_cfg:'\u65e0\u7ebf\u7f51\u7edc\u8bbe\u7f6e',scan_wifi:'\u626b\u63cf Wi-Fi',
+      save_join:'\u4fdd\u5b58\u5e76\u8fde\u63a5',enable_ap:'\u542f\u7528\u76f4\u8fde AP \u70ed\u70b9',ap_name:'AP \u540d\u79f0:',about_title:'\u5173\u4e8e Sculpfun TS1'},
+  fr:{tab_ctrl:'Contr\u00f4le',tab_files:'Fichiers SD & Gravure',tab_settings:'R\u00e9glages',tab_wifi:'Wi-Fi',tab_lang:'Langue',tab_about:'\u00c0 propos',
+      stop:'ARR\u00caT',jog_title:'D\u00e9placement & Origine',distance:'Distance (mm)',speed:'Vitesse (mm/min)',coords_goto:'Coordonn\u00e9es & Aller \u00e0',
+      goto:'Aller \u00e0',set_zero:'Origine 0,0',home:'Origine',machine_ctrl:'Commandes Machine',air_laser:'Air & Laser',limit:'Fins course',reset:'D\u00e9bloquer',
+      air_assist:'Assistance Air',laser_focus:'Laser Vis\u00e9e',laser_pwr:'Puissance Cadre / Laser',console:'Console',clear:'Effacer',send:'Envoyer',
+      sd_files:'Fichiers SD',refresh:'Actualiser',upload_hint:'Cliquez ou d\u00e9posez un fichier G-code vers la MicroSD',selected_file:'Fichier & Cadrage',
+      frame:'Cadre',start:'D\u00e9marrer',delete:'Supprimer',cont_frame:'Cadrage Continu',engraving_prog:'Progression Gravure',pause:'Pause',
+      pwr_override:'R\u00e9glage Puissance',spd_override:'R\u00e9glage Vitesse',grbl_settings:'Param\u00e8tres GRBL ($$)',
+      ts1_sys:'\u00c9cran TS1 & Syst\u00e8me',brightness:'Luminosit\u00e9',frame_pwr:'Puissance Cadrage',buzzer:'Buzzer \u00c9cran',
+      dark_ts1:'Mode Sombre TS1',reboot:'Red\u00e9marrer TS1',wifi_cfg:'Configuration Wi-Fi',scan_wifi:'Scanner Wi-Fi',
+      save_join:'Enregistrer',enable_ap:'Activer Point d\u2019Acc\u00e8s AP',ap_name:'Nom AP :',about_title:'\u00c0 propos de Sculpfun TS1'},
+  de:{tab_ctrl:'Steuerung',tab_files:'SD-Dateien & Gravur',tab_settings:'Einstellungen',tab_wifi:'WLAN',tab_lang:'Sprache',tab_about:'\u00dcber',
+      stop:'STOPP',jog_title:'Verfahren & Home',distance:'Schrittweite (mm)',speed:'Geschwindigkeit',coords_goto:'Koordinaten & Gehe zu',
+      goto:'Gehe zu',set_zero:'Nullpunkt',home:'Home',machine_ctrl:'Maschinensteuerung',air_laser:'Luft & Laser',limit:'Endschalter',reset:'Entsperren',
+      air_assist:'Air Assist',laser_focus:'Laser Fokus',laser_pwr:'Rahmen- / Laserleistung',console:'Konsole',clear:'Leeren',send:'Senden',
+      sd_files:'SD-Dateien',refresh:'Aktualisieren',upload_hint:'G-Code-Datei klicken oder hierher ziehen (MicroSD)',selected_file:'Auswahl & Rahmen',
+      frame:'Rahmen',start:'Start',delete:'L\u00f6schen',cont_frame:'Dauerrahmen',engraving_prog:'Gravurfortschritt',pause:'Pause',
+      pwr_override:'Leistungs-Override',spd_override:'Tempo-Override',grbl_settings:'GRBL-Einstellungen ($$)',
+      ts1_sys:'TS1 Display & System',brightness:'Helligkeit',frame_pwr:'Standard-Rahmenleistung',buzzer:'Signalton',
+      dark_ts1:'Dark UI am Touchscreen',reboot:'TS1 Neustarten',wifi_cfg:'WLAN-Konfiguration',scan_wifi:'WLAN Scannen',
+      save_join:'Speichern',enable_ap:'AP-Hotspot aktivieren',ap_name:'AP-Name:',about_title:'\u00dcber Sculpfun TS1'},
+  es:{tab_ctrl:'Control',tab_files:'Archivos SD & Grabado',tab_settings:'Ajustes',tab_wifi:'Wi-Fi',tab_lang:'Idioma',tab_about:'Acerca de',
+      stop:'PARAR',jog_title:'Movimiento e Inicio',distance:'Distancia (mm)',speed:'Velocidad (mm/min)',coords_goto:'Coordenadas e Ir a',
+      goto:'Ir a',set_zero:'Fijar 0,0',home:'Inicio',machine_ctrl:'Control de M\u00e1quina',air_laser:'Aire y L\u00e1ser',limit:'L\u00edmites',reset:'Desbloquear',
+      air_assist:'Aire Asistido',laser_focus:'Enfoque L\u00e1ser',laser_pwr:'Potencia Marco / L\u00e1ser',console:'Consola',clear:'Limpiar',send:'Enviar',
+      sd_files:'Archivos SD',refresh:'Actualizar',upload_hint:'Haz clic o arrastra G-code aqu\u00ed para subir a MicroSD',selected_file:'Archivo y Marco',
+      frame:'Marco',start:'Iniciar',delete:'Eliminar',cont_frame:'Marco Continuo',engraving_prog:'Progreso de Grabado',pause:'Pausa',
+      pwr_override:'Ajuste de Potencia',spd_override:'Ajuste de Velocidad',grbl_settings:'Ajustes GRBL ($$)',
+      ts1_sys:'Pantalla TS1 y Sistema',brightness:'Brillo Pantalla',frame_pwr:'Potencia Marco',buzzer:'Sonido T\u00e1ctil',
+      dark_ts1:'Modo Oscuro en TS1',reboot:'Reiniciar TS1',wifi_cfg:'Configuraci\u00f3n Wi-Fi',scan_wifi:'Buscar Wi-Fi',
+      save_join:'Guardar',enable_ap:'Activar Hotspot AP',ap_name:'Nombre AP:',about_title:'Acerca de Sculpfun TS1'},
+  it:{tab_ctrl:'Controllo',tab_files:'File SD & Incisione',tab_settings:'Impostazioni',tab_wifi:'Wi-Fi',tab_lang:'Lingua',tab_about:'Info',
+      stop:'STOP',jog_title:'Movimento & Home',distance:'Distanza (mm)',speed:'Velocit\u00e0 (mm/min)',coords_goto:'Coordinate & Vai a',
+      goto:'Vai a',set_zero:'Imposta 0,0',home:'Home',machine_ctrl:'Controlli Macchina',air_laser:'Aria & Laser',limit:'Finecorsa',reset:'Sblocca',
+      air_assist:'Air Assist',laser_focus:'Fuoco Laser',laser_pwr:'Potenza Cornice / Laser',console:'Console',clear:'Pulisci',send:'Invia',
+      sd_files:'File SD',refresh:'Aggiorna',upload_hint:'Clicca o trascina file G-code su MicroSD',selected_file:'File & Cornice',
+      frame:'Cornice',start:'Avvia',delete:'Elimina',cont_frame:'Cornice Continua',engraving_prog:'Avanzamento Incisione',pause:'Pausa',
+      pwr_override:'Override Potenza',spd_override:'Override Velocit\u00e0',grbl_settings:'Parametri GRBL ($$)',
+      ts1_sys:'Display TS1 & Sistema',brightness:'Luminosit\u00e0',frame_pwr:'Potenza Cornice',buzzer:'Segnale Acustico',
+      dark_ts1:'Tema Scuro su TS1',reboot:'Riavvia TS1',wifi_cfg:'Configurazione Wi-Fi',scan_wifi:'Cerca Wi-Fi',
+      save_join:'Salva',enable_ap:'Attiva Hotspot AP',ap_name:'Nome AP:',about_title:'Info Sculpfun TS1'},
+  pl:{tab_ctrl:'Sterowanie',tab_files:'Pliki SD i Grawerowanie',tab_settings:'Ustawienia',tab_wifi:'Wi-Fi',tab_lang:'J\u0119zyk',tab_about:'O urz\u0105dzeniu',
+      stop:'STOP',jog_title:'Ruch i Bazowanie',distance:'Krok (mm)',speed:'Pr\u0119dko\u015b\u0107',coords_goto:'Wsp\u00f3\u0142rz\u0119dne i Id\u017a do',
+      goto:'Id\u017a do',set_zero:'Ustaw 0,0',home:'Home',machine_ctrl:'Sterowanie Maszyn\u0105',air_laser:'Powietrze i Laser',limit:'Kra\u0144c\u00f3wki',reset:'Odblokuj',
+      air_assist:'Nadmuch',laser_focus:'Laser Podgl\u0105d',laser_pwr:'Moc Ramki / Lasera',console:'Konsola',clear:'Wyczy\u015b\u0107',send:'Wy\u015blij',
+      sd_files:'Pliki SD',refresh:'Od\u015bwie\u017c',upload_hint:'Kliknij lub upu\u015b\u0107 plik G-code na kart\u0119 MicroSD',selected_file:'Plik i Ramka',
+      frame:'Ramka',start:'Start',delete:'Usu\u0144',cont_frame:'Ci\u0105g\u0142a Ramka',engraving_prog:'Post\u0119p Grawerowania',pause:'Pauza',
+      pwr_override:'Korekta Mocy',spd_override:'Korekta Pr\u0119dko\u015bci',grbl_settings:'Ustawienia GRBL ($$)',
+      ts1_sys:'Ekran TS1 i System',brightness:'Jasno\u015b\u0107 Ekranu',frame_pwr:'Moc Ramki',buzzer:'D\u017awi\u0119k Ekranu',
+      dark_ts1:'Ciemny Motyw na TS1',reboot:'Restart TS1',wifi_cfg:'Konfiguracja Wi-Fi',scan_wifi:'Skanuj Wi-Fi',
+      save_join:'Zapisz',enable_ap:'W\u0142\u0105cz Hotspot AP',ap_name:'Nazwa AP:',about_title:'O Sculpfun TS1'}
+};
+
+const GRBL_DESC = {
+  0:'Step pulse (us)',1:'Step idle delay (ms)',2:'Step port invert',3:'Dir port invert',
+  10:'Status report mask',20:'Soft limits enable',21:'Hard limits enable',22:'Homing cycle enable',
+  23:'Homing dir invert',24:'Homing feed (mm/min)',25:'Homing seek (mm/min)',27:'Homing pull-off (mm)',
+  30:'Max laser S-value',31:'Min laser S-value',32:'Laser mode enable',
+  100:'X steps/mm',101:'Y steps/mm',110:'X max rate (mm/min)',111:'Y max rate (mm/min)',
+  120:'X accel (mm/s2)',121:'Y accel (mm/s2)',130:'X max travel (mm)',131:'Y max travel (mm)'
+};
+let grblSettings = {21:'1',22:'1',30:'1000',32:'1',100:'80.000',101:'80.000',110:'6000',111:'6000',130:'410',131:'400'};
+let selPath = '', selName = '', curLang = 'en';
+let state = {state:'Idle', wx:0, wy:0, focus:false, air:false, framing:false, cframe:false, fpwr:0.5, s_max:1000, bl:100, dark:true, beep:true, lang:'en', ssid:'', ip:'', ap:false, ap_name:'Sculpfun-TS1', job_active:false, job_paused:false, job_name:'', job_pct:0, job_time:'00:00:00', job_rem:'--:--:--', job_f:0, job_s:0, ov_pwr:100, ov_spd:100};
+let ws = null, ovPwr = 100, ovSpd = 100;
+
+function applyLang(code){
+  if(!I18N[code]) code = 'en';
+  curLang = code;
+  const dict = I18N[code];
+  document.querySelectorAll('[data-i18n]').forEach(el=>{
+    const k = el.getAttribute('data-i18n');
+    if(dict[k]) el.textContent = dict[k];
+  });
+  document.querySelectorAll('.lang-btn').forEach(b=>{
+    b.classList.toggle('active', b.getAttribute('data-lang') === code);
+  });
+}
+function setLang(code){
+  applyLang(code);
+  try{ localStorage.setItem('ts1_lang', code); }catch(e){}
+  apiPost('/api/config', 'lang='+encodeURIComponent(code));
+}
+
+function setTheme(t){
+  document.documentElement.setAttribute('data-theme', t);
+  document.getElementById('theme-btn').textContent = (t==='dark') ? 'Light UI' : 'Dark UI';
+  try{ localStorage.setItem('ts1_theme', t); }catch(e){}
+}
+function toggleTheme(){ setTheme(document.documentElement.getAttribute('data-theme')==='dark' ? 'light' : 'dark'); }
+function openTab(id, btn){
+  document.querySelectorAll('.pane').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('active');
+  if(btn) btn.classList.add('active');
+  if(id==='files') loadSdFiles();
+}
+function openWifiSub(w){
+  document.getElementById('seg-sta').classList.toggle('active', w==='sta');
+  document.getElementById('seg-ap').classList.toggle('active', w==='ap');
+  document.getElementById('wsub-sta').style.display = (w==='sta')?'block':'none';
+  document.getElementById('wsub-ap').style.display  = (w==='ap')?'block':'none';
+}
+function logCon(txt, cls, alsoPrint){
+  if(!document.getElementById('con-verb').checked && txt.startsWith('<')) return;
+  const targets = alsoPrint ? ['con-out','print-con'] : ['con-out'];
+  targets.forEach(tid=>{
+    const el = document.getElementById(tid); if(!el) return;
+    const d = document.createElement('div'); d.className = cls||''; d.textContent = txt;
+    el.appendChild(d);
+    while(el.childNodes.length > 260) el.removeChild(el.firstChild);
+    if(document.getElementById('con-auto').checked) el.scrollTop = el.scrollHeight;
+  });
+}
+function apiPost(url, body){
+  if(IS_DEMO){ logCon('>> ' + url + ' ' + (body||''), 'c-tx'); return Promise.resolve(); }
+  const ctl = new AbortController();
+  setTimeout(()=>ctl.abort(), 3500);
+  return fetch(url, {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:body||'', signal:ctl.signal})
+    .then(()=>{ if(!wsOpen) pollStatus(); }).catch(()=>{});
+}
+function reconnectUsb(){ logCon('>> [USB Reconnect STM32...]', 'c-tx', true); apiPost('/api/usb/reconnect'); }
+function sendCmd(c){ logCon('>> ' + c, 'c-tx'); apiPost('/api/cmd', 'cmd=' + encodeURIComponent(c)); }
+function sendConInput(){ const inp = document.getElementById('con-in'); const v = inp.value.trim(); if(!v) return; inp.value = ''; sendCmd(v); }
+function setDist(v){ document.getElementById('jog-dist').value = v; document.getElementById('jog-dist-num').value = v; }
+function jog(dx, dy){
+  const dist = parseFloat(document.getElementById('jog-dist-num').value||10);
+  const spd  = parseInt(document.getElementById('jog-spd-num').value||3000, 10);
+  sendCmd(`$J=G21G91X${(dx*dist).toFixed(2)}Y${(dy*dist).toFixed(2)}F${spd}`);
+}
+function goToXY(){
+  const x = document.getElementById('goto-x').value.trim();
+  const y = document.getElementById('goto-y').value.trim();
+  if(x==='' && y==='') return;
+  apiPost('/api/goto', 'x='+encodeURIComponent(x||state.wx)+'&y='+encodeURIComponent(y||state.wy));
+}
+function toggleFocus(){ state.focus = !state.focus; renderStatus(); apiPost('/api/focus', 'on='+(state.focus?'1':'0')); }
+function toggleAir(){ state.air = !state.air; renderStatus(); sendCmd(state.air ? 'M8' : 'M9'); }
+function previewPwr(){
+  const p = parseFloat(document.getElementById('pwr-rng').value||0);
+  const s = p<=0.01 ? 0 : Math.max(1, Math.round(p/100*(state.s_max||1000)));
+  document.getElementById('pwr-lbl').textContent = p.toFixed(1)+'% (S'+s+')';
+}
+function stepPower(d){
+  const el = document.getElementById('pwr-rng');
+  el.value = Math.max(0, Math.min(5, Math.round((parseFloat(el.value)+d)*10)/10));
+  previewPwr(); savePwr();
+}
+function savePwr(){ apiPost('/api/config', 'fpwr='+encodeURIComponent(document.getElementById('pwr-rng').value)); }
+function saveCont(){ apiPost('/api/config', 'cframe='+(document.getElementById('chk-cont').checked?'1':'0')); }
+function toggleFrame(){
+  if(state.framing) apiPost('/api/frame', 'action=stop');
+  else apiPost('/api/frame', 'action=start&path='+encodeURIComponent(selPath)+'&cont='+(document.getElementById('chk-cont').checked?'1':'0'));
+}
+function startSelectedSd(){ if(selPath) apiPost('/api/sd/run', 'path='+encodeURIComponent(selPath)); }
+function deleteSelectedSd(){
+  if(!selPath || !confirm('Delete '+selName+' from MicroSD?')) return;
+  apiPost('/api/sd/delete', 'path='+encodeURIComponent(selPath)).then(()=>{ selPath=''; selName=''; document.getElementById('sel-file-lbl').textContent='None selected'; loadSdFiles(); });
+}
+function togglePause(){
+  apiPost('/api/sd/pause', 'paused='+(state.job_paused?'0':'1'));
+}
+function setOv(kind, val){
+  val = Math.max(10, Math.min(200, parseInt(val,10)));
+  if(kind==='pwr'){ ovPwr=val; document.getElementById('ov-pwr-val').textContent=val+'%'; }
+  else { ovSpd=val; document.getElementById('ov-spd-val').textContent=val+'%'; }
+  apiPost('/api/override', kind+'='+val);
+}
+function stepOv(kind, d){
+  const nv = Math.max(10, Math.min(200, (kind==='pwr'?ovPwr:ovSpd)+d));
+  document.getElementById('ov-'+kind).value = nv; setOv(kind, nv);
+}
+function loadSdFiles(){
+  if(IS_DEMO){
+    renderFiles([{name:'ornaments.gc', path:'/ornaments.gc', size:1430000}]);
+    return;
+  }
+  fetch('/api/sd/list').then(r=>r.json()).then(d=>{
+    if(d.total_mb!==undefined) document.getElementById('sd-cap').textContent=`SD: ${d.total_mb} MB \u00b7 Used: ${d.used_mb} MB`;
+    renderFiles(d.files||[]);
+  }).catch(()=>{});
+}
+function renderFiles(list){
+  const grid = document.getElementById('sd-grid'); grid.innerHTML = '';
+  if(!list.length){ grid.innerHTML='<div class="sub">No .gcode / .nc files on MicroSD</div>'; return; }
+  list.filter(f=>!f.dir).forEach(f=>{
+    const c = document.createElement('div');
+    c.className = 'frow' + (f.path===selPath ? ' sel' : '');
+    const kb = Math.max(1, Math.round(f.size/1024));
+    const sz = kb >= 1024 ? (kb/1024).toFixed(2)+' MB' : kb+' KB';
+    c.innerHTML = `<div class="fname"><span style="color:var(--blue)">&#128196;</span><span>${f.name}</span></div><div class="sub" style="flex-shrink:0">${sz}</div>`;
+    c.onclick = ()=>{ selPath=f.path; selName=f.name; document.getElementById('sel-file-lbl').textContent=f.name; renderFiles(list); };
+    grid.appendChild(c);
+  });
+}
+function uploadSd(file){
+  if(!file) return;
+  const st = document.getElementById('up-stat'); st.textContent = 'Uploading ' + file.name + '...';
+  const fd = new FormData(); fd.append('file', file, file.name);
+  fetch('/upload', {method:'POST', body:fd}).then(()=>{ st.textContent='Uploaded '+file.name; loadSdFiles(); }).catch(()=>{ st.textContent='Upload failed'; });
+}
+function renderGrblTable(){
+  const tb = document.getElementById('grbl-body'); tb.innerHTML = '';
+  Object.keys(grblSettings).sort((a,b)=>Number(a)-Number(b)).forEach(k=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><b>$${k}</b></td><td>${GRBL_DESC[k]||'GRBL Parameter'}</td><td><input class="in" id="g-${k}" value="${grblSettings[k]}"></td><td><button class="btn sm" onclick="sendCmd('$${k}='+document.getElementById('g-${k}').value)">Set</button></td>`;
+    tb.appendChild(tr);
+  });
+}
+function togglePassEye(){
+  const p = document.getElementById('w-pass');
+  const show = p.type === 'password';
+  p.type = show ? 'text' : 'password';
+  document.getElementById('w-eye').textContent = show ? 'Hide' : 'Show';
+}
+function scanWifi(){
+  if(IS_DEMO){ renderNets([{ssid:'Workshop_WiFi',rssi:-52},{ssid:'Studio_2.4G',rssi:-68}]); return; }
+  document.getElementById('w-scan-list').innerHTML = '<div class="sub">Scanning...</div>';
+  fetch('/api/wifi/scan').then(r=>r.json()).then(d=>renderNets(d.nets||[]));
+}
+function renderNets(nets){
+  const box = document.getElementById('w-scan-list'); box.innerHTML = '';
+  nets.forEach(n=>{
+    const d = document.createElement('div'); d.className = 'net-item';
+    d.innerHTML = `<strong>${n.ssid}</strong><span class="sub">${n.rssi} dBm</span>`;
+    d.onclick = ()=>{ document.getElementById('w-ssid').value = n.ssid; document.getElementById('w-pass').focus(); };
+    box.appendChild(d);
+  });
+}
+function saveStaWifi(){ apiPost('/api/wifi/save', 'ssid='+encodeURIComponent(document.getElementById('w-ssid').value)+'&pass='+encodeURIComponent(document.getElementById('w-pass').value)); }
+function saveApWifi(){ apiPost('/api/wifi/save', 'ap='+(document.getElementById('w-ap-en').checked?'1':'0')+'&ap_name='+encodeURIComponent(document.getElementById('w-ap-name').value)); }
+function saveSys(){
+  apiPost('/api/config',
+    'bl='+encodeURIComponent(document.getElementById('sys-bl').value)+
+    '&fpwr='+encodeURIComponent(document.getElementById('sys-fp').value)+
+    '&beep='+(document.getElementById('sys-beep').checked?'1':'0')+
+    '&dark='+(document.getElementById('sys-dark').checked?'1':'0')+
+    '&smax='+encodeURIComponent(document.getElementById('sys-smax').value));
+}
+function renderStatus(){
+  const s = state;
+  if(s.lang && s.lang !== curLang) applyLang(s.lang);
+  const stEl = document.getElementById('st-badge');
+  stEl.textContent = s.pc_busy ? 'PC Streaming' : (s.framing ? 'Framing' : (s.job_active ? (s.job_paused ? 'Paused' : 'Engraving') : (s.state==='Offline' ? 'Laser Offline' : s.state)));
+  stEl.className = 'pill ' + ((s.state==='Alarm'||s.state==='Offline') ? 'red' : (s.framing||s.job_active||s.state==='Run'||s.pc_busy ? 'warn' : 'ok'));
+  if(s.fw){ const afw = document.getElementById('about-fw'); if(afw) afw.textContent = s.fw; }
+  document.getElementById('st-pos').innerHTML = `X: ${Number(s.wx).toFixed(1)} &nbsp; Y: ${Number(s.wy).toFixed(1)}`;
+  document.getElementById('st-net').textContent = (s.ip||'192.168.4.1') + ' \u00b7 TCP :23 / :8080';
+  document.getElementById('p-wx').textContent = Number(s.wx).toFixed(1);
+  document.getElementById('p-wy').textContent = Number(s.wy).toFixed(1);
+
+  document.getElementById('btn-laser').classList.toggle('on', !!(s.focus || s.flaser));
+  document.getElementById('laser-sub').textContent = (s.focus || s.flaser) ? 'ON ('+Number(s.fpwr).toFixed(1)+'%)' : 'OFF';
+  document.getElementById('laser-pwr-box').style.display = (s.focus || s.flaser) ? 'block' : 'none';
+  document.getElementById('btn-air').classList.toggle('on', !!s.air);
+  document.getElementById('air-sub').textContent = s.air ? 'ON (M8)' : 'OFF (M9)';
+  document.getElementById('btn-frame').textContent = s.framing ? 'Stop Frame' : (I18N[curLang].frame||'Frame');
+  document.getElementById('btn-frame').className = 'btn ' + (s.framing ? 'red' : 'warn');
+  document.getElementById('chk-cont').checked = !!s.cframe;
+
+  document.getElementById('job-name').textContent = s.job_active ? (s.job_name||'Running...') : 'Idle';
+  document.getElementById('job-pct').textContent = 'Progress: ' + (s.job_pct||0) + '%';
+  document.getElementById('job-bar').style.width = (s.job_pct||0) + '%';
+  document.getElementById('job-time').textContent = `Elapsed: ${s.job_time||'00:00:00'} \u00b7 Left: ${s.job_rem||'--:--:--'}`;
+  document.getElementById('job-f').textContent = 'Speed (F): ' + (s.job_f||0);
+  document.getElementById('job-s').textContent = 'Power (S): ' + (s.job_s||0);
+  document.getElementById('btn-pause').textContent = s.job_paused ? 'Resume' : (I18N[curLang].pause||'Pause');
+
+  if(s.ov_pwr && document.activeElement !== document.getElementById('ov-pwr')){ ovPwr=s.ov_pwr; document.getElementById('ov-pwr').value=ovPwr; document.getElementById('ov-pwr-val').textContent=ovPwr+'%'; }
+  if(s.ov_spd && document.activeElement !== document.getElementById('ov-spd')){ ovSpd=s.ov_spd; document.getElementById('ov-spd').value=ovSpd; document.getElementById('ov-spd-val').textContent=ovSpd+'%'; }
+
+  if(document.activeElement !== document.getElementById('pwr-rng')){ document.getElementById('pwr-rng').value = s.fpwr; previewPwr(); }
+  if(document.activeElement !== document.getElementById('sys-bl')){ document.getElementById('sys-bl').value = s.bl; document.getElementById('sys-bl-lbl').textContent = s.bl+'%'; }
+  if(document.activeElement !== document.getElementById('sys-fp')){ document.getElementById('sys-fp').value = s.fpwr; document.getElementById('sys-fp-lbl').textContent = Number(s.fpwr).toFixed(1)+'%'; }
+  document.getElementById('sys-beep').checked = !!s.beep;
+  document.getElementById('sys-dark').checked = !!s.dark;
+  document.getElementById('sys-smax').value   = String(s.s_max||1000);
+
+  document.getElementById('w-cur-ssid').textContent = s.ssid || '(Not connected)';
+  document.getElementById('w-cur-ip').textContent = 'IP: ' + (s.ip||'\u2014') + ' \u00b7 Native TCP :23 \u00b7 Bridge :8080';
+  document.getElementById('w-ap-en').checked = !!s.ap;
+  if(document.activeElement !== document.getElementById('w-ap-name') && s.ap_name) document.getElementById('w-ap-name').value = s.ap_name;
+}
+let pollInFlight = false, wsOpen = false;
+function pollStatus(){
+  if(IS_DEMO || pollInFlight) return;
+  pollInFlight = true;
+  const ctl = new AbortController();
+  const tm = setTimeout(()=>ctl.abort(), 2500);
+  fetch('/api/status', {signal:ctl.signal}).then(r=>r.json()).then(d=>{ state=d; renderStatus(); })
+    .catch(()=>{}).finally(()=>{ clearTimeout(tm); pollInFlight = false; });
+}
+function connectWs(){
+  if(IS_DEMO) return;
+  try{
+    ws = new WebSocket('ws://'+location.hostname+':81/', ['arduino']);
+    ws.onopen  = () => { wsOpen = true; };
+    ws.onmessage = e => {
+      if(typeof e.data !== 'string') return;
+      const raw = e.data.trim();
+      if(!raw) return;
+      if(raw.startsWith('{"_st":')){
+        try{ const p = JSON.parse(raw); if(p && p._st){ state = p._st; renderStatus(); } }catch(ex){}
+        return;
+      }
+      raw.split('\n').forEach(l => {
+        const line = l.trim();
+        if(!line || line.startsWith('CURRENT_ID:')) return;
+        const m = line.match(/^\$(\d+)=([^\s]+)/);
+        if(m){ grblSettings[m[1]] = m[2]; renderGrblTable(); }
+        const isErr = line.startsWith('error') || line.startsWith('ALARM');
+        logCon(line, isErr ? 'c-err' : 'c-rx', true);
+      });
+    };
+    ws.onclose = ()=>{ wsOpen = false; setTimeout(connectWs, 3500); };
+    ws.onerror = ()=>{ wsOpen = false; };
+  }catch(e){}
+}
+
+(function(){
+  const savedTheme = (()=>{ try{return localStorage.getItem('ts1_theme');}catch(e){return null;} })();
+  const savedLang  = (()=>{ try{return localStorage.getItem('ts1_lang');}catch(e){return null;} })();
+  const q = new URLSearchParams(location.search);
+  setTheme(q.get('theme') || savedTheme || 'dark');
+  applyLang(savedLang || 'en');
+  const initTab = q.get('tab');
+  if(initTab){ const tb = document.querySelector(`.tab[onclick*="'${initTab}'"]`); if(tb) openTab(initTab, tb); }
+  renderGrblTable();
+  renderStatus();
+  if(IS_DEMO){
+    state.wx = 129.0; state.wy = 419.0; state.focus = true; state.flaser = true; state.fpwr = 0.5;
+    state.ssid = 'Workshop_WiFi'; state.ip = '192.168.1.50';
+    state.job_active = true; state.job_name = 'guitar_rosette_inlay.gc'; state.job_pct = 42; state.job_time = '00:04:18'; state.job_rem = '00:05:56'; state.job_f = 3000; state.job_s = 800;
+    renderStatus();
+    logCon('[VER:1.1h.20190825:]', 'c-rx', true);
+    logCon('>> $H', 'c-tx', true);
+    logCon('ok', 'c-rx', true);
+    const list = document.getElementById('sd-list');
+    if(list){
+      const demoFiles = [
+        {name:'guitar_rosette_inlay.gc', path:'/guitar_rosette_inlay.gc', size:1420000},
+        {name:'neck_profile_template.gc', path:'/neck_profile_template.gc', size:104000},
+        {name:'soundboard_bracing.gc', path:'/soundboard_bracing.gc', size:860000},
+        {name:'calibration_grid.gc', path:'/calibration_grid.gc', size:48000}
+      ];
+      list.innerHTML = '';
+      demoFiles.forEach((f, idx)=>{
+        const div = document.createElement('div');
+        div.className = 'file-row' + (idx===0?' sel':'');
+        div.innerHTML = `<span class="fn">${f.name}</span><span class="fs">${Math.round(f.size/1024)} KB</span>`;
+        list.appendChild(div);
+      });
+      document.getElementById('sel-file-lbl').textContent = 'guitar_rosette_inlay.gc';
+      document.getElementById('sd-cap').textContent = 'SD: 480 MB · Used: 3 MB';
+    }
+  }
+  if(!IS_DEMO){ pollStatus(); loadSdFiles(); setInterval(()=>{ if(!wsOpen) pollStatus(); }, 4000); connectWs(); }
+})();
+</script>
+</body>
+</html>

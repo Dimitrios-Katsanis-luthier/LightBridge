@@ -9,6 +9,8 @@
 Connect Wi-Fi-enabled laser machines to any USB/COM-based desktop laser control software without trusting closed-source virtual COM utilities—and without disabling **Windows 10/11 Secure Boot**.
 
 > **Full Step-by-Step Documentation:** Read the complete [**User Manual (MANUAL.md)**](MANUAL.md) for driver setup, brand-by-brand guides (Sculpfun, MKS/FluidNC, Ortur, Atomstack, Longer, xTool, Creality Falcon, DIY ESP8266/ESP32), Raspberry Pi Remote USB setup, CLI usage, and troubleshooting.
+>
+> **Bonus — Custom Open-Source Firmware for Sculpfun TS1:** Have a **Sculpfun TS1** touchscreen? Check out [**LightBridge TS1 Firmware (`ts1_firmware/`)**](ts1_firmware/README.md) — a clean-room LVGL v8 touchscreen UI + modern WebUI with native Direct Wi-Fi GRBL TCP (`:23`), persistent Wi-Fi, Control-linked framing laser power, working Go To X/Y, live GRBL Console, and a one-click Windows Flasher & 8 MB Factory Backup app!
 
 ---
 

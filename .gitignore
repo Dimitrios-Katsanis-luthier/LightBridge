@@ -5,3 +5,4 @@ dist/
 *.spec
 .venv/
 lightbridge_config.json
+ts1_backup/
