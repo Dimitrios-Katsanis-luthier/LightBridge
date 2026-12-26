@@ -37,7 +37,12 @@ $PyArgs = @(
     "--specpath", (Join-Path $BuildDir "pyi_flasher"),
     "--add-data", "${MergedBin};firmware",
     "--collect-all", "esptool",
-    "--hidden-import", "serial.tools.list_ports"
+    "--hidden-import", "serial.tools.list_ports",
+    "--exclude-module", "numpy",
+    "--exclude-module", "PIL",
+    "--exclude-module", "scipy",
+    "--exclude-module", "matplotlib",
+    "--exclude-module", "pytest"
 )
 if (Test-Path $IconPath) {
     $PyArgs += @("--icon", $IconPath, "--add-data", "${IconPath};.")
