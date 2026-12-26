@@ -34,6 +34,12 @@
   <img src="docs/screenshots/webui_overview.png" alt="TS1 Modern WebUI — Control, SD Files, Framing, Engraving Progress, GRBL Settings, Dark & Light Mode" width="900" />
 </p>
 
+### Windows One-Click Flasher & Factory Backup Tool
+
+<p align="center">
+  <img src="docs/screenshots/ts1_flasher_ui.png" alt="LightBridge TS1 Flasher — Dark UI Matching TS1 Touchscreen" width="760" />
+</p>
+
 ---
 
 ## ✨ What's Improved Over Stock Firmware (`VER 1.1.32`)
@@ -87,15 +93,15 @@ Download **`LightBridgeTS1_v2.5.2_Flasher.exe`** from the [**GitHub Releases**](
 2. Launch **`LightBridgeTS1_v2.5.2_Flasher.exe`** (or run from source: `python ts1_firmware/flasher/LightBridgeTS1_Flasher.py`).
 3. Confirm your **`USB-SERIAL CH340 (COMx)`** port is selected (click **Refresh** if needed).
 4. **Step 1 — Back Up Factory Firmware (Mandatory for Safety):**
-   - Click **`1. Backup Factory 8 MB Flash`** and save `ts1_factory_8mb_backup.bin` somewhere safe (~5 minutes at `230400` baud).
+   - Click **`Backup Factory`** (`STEP 1`) and save `ts1_factory_8mb_backup.bin` somewhere safe (~5 minutes at `230400` baud).
    - Do **not** unplug USB-C until it reports success.
-5. **Step 2 — Flash LightBridge TS1 v2.5.2:**
-   - Click **`2. Flash LightBridge TS1 v2.5.2`**, read and confirm the safety prompt (~45 seconds).
+5. **Step 2 — Flash LightBridge TS1 Firmware:**
+   - Click **`Flash Firmware`** (`STEP 2`), read and confirm the safety prompt (~45 seconds).
    - When flashing finishes with `Hash of data verified`, the TS1 automatically reboots into the new UI!
 
 #### How to Restore Original Factory Firmware Anytime
 1. Open **`LightBridgeTS1_v2.5.2_Flasher.exe`**, select your CH340 COM port.
-2. Click **`3. Restore Factory Backup...`** and pick your saved `ts1_factory_8mb_backup.bin` (~5 minutes).
+2. Click **`Restore Stock`** (`RESTORE`) and pick your saved `ts1_factory_8mb_backup.bin` (~5 minutes).
 
 ---
 
