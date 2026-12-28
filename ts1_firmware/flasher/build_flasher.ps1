@@ -8,7 +8,7 @@ $RootDir    = Split-Path -Parent $PSScriptRoot
 $BuildDir   = Join-Path $RootDir "build"
 $DistDir    = Join-Path $RootDir "dist"
 $FlasherDir = $PSScriptRoot
-$Version    = "2.5.2"
+$Version    = "2.5.3"
 
 if (-not $SkipCompile) {
     Write-Host "1/3 Compiling LightBridgeTS1 v$Version..." -ForegroundColor Cyan

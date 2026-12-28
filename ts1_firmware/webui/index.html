@@ -111,7 +111,7 @@ input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}
 .net-item{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--soft);margin-top:6px;cursor:pointer}
 .net-item:hover{border-color:var(--blue)}
 .chk{display:inline-flex;align-items:center;gap:5px;font-weight:700;cursor:pointer;user-select:none;font-size:12.5px}
-.xy-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.xy-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:12px}
 .xy-box{background:var(--soft);border:1px solid var(--border);border-radius:9px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;font-family:ui-monospace,Consolas,monospace}
 .xy-box b{color:var(--blue);font-size:16px}
 .xy-box span{font-size:18px;font-weight:800}
@@ -129,7 +129,7 @@ input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}
   </div>
   <div class="status-bar">
     <span id="st-badge" class="pill ok">Idle</span>
-    <span id="st-pos" class="pill coord">X: 0.0 &nbsp; Y: 0.0</span>
+    <span id="st-pos" class="pill coord">X: 0.0 &nbsp; Y: 0.0 &nbsp; S: 0</span>
     <span id="st-net" class="pill">192.168.4.1 &middot; TCP :23 / :8080</span>
   </div>
   <div class="top-actions">
@@ -179,8 +179,13 @@ input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}
           </div>
         </div>
         <div class="ov-box" style="width:100%;margin-top:0">
-          <div class="ov-head"><span data-i18n="speed">Speed (mm/min)</span><input id="jog-spd-num" class="in num" style="width:62px;padding:2px 6px" type="number" min="100" max="6000" step="100" value="3000" oninput="document.getElementById('jog-spd').value=this.value"></div>
-          <input id="jog-spd" type="range" min="100" max="6000" step="100" value="3000" oninput="document.getElementById('jog-spd-num').value=this.value">
+          <div class="ov-head"><span data-i18n="speed">Speed (mm/min)</span><input id="jog-spd-num" class="in num" style="width:68px;padding:2px 6px" type="number" min="100" max="12000" step="100" value="2000" oninput="document.getElementById('jog-spd').value=this.value"></div>
+          <input id="jog-spd" type="range" min="100" max="12000" step="100" value="2000" oninput="document.getElementById('jog-spd-num').value=this.value">
+          <div class="row" style="margin-top:4px">
+            <button class="btn sm" onclick="setSpd(2000)">Slow</button>
+            <button class="btn sm pri" onclick="setSpd(6000)">Medium</button>
+            <button class="btn sm" onclick="setSpd(11000)">Fast</button>
+          </div>
         </div>
       </div>
 
@@ -191,6 +196,7 @@ input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}
           <div class="xy-grid">
             <div class="xy-box"><b>X</b><span id="p-wx">0.0</span></div>
             <div class="xy-box"><b>Y</b><span id="p-wy">0.0</span></div>
+            <div class="xy-box"><b style="color:var(--orange)">S</b><span id="p-s">0</span></div>
           </div>
           <div class="row">
             <label><strong>X</strong></label><input id="goto-x" class="in num" type="number" step="0.5" placeholder="mm">
@@ -287,8 +293,11 @@ input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}
             <button id="btn-start" class="btn ok" data-i18n="start" onclick="startSelectedSd()">Start</button>
             <button class="btn" data-i18n="delete" style="margin-left:auto;color:var(--red);border-color:rgba(220,68,68,.45)" onclick="deleteSelectedSd()">Delete</button>
           </div>
-          <div class="row" style="margin-top:9px">
-            <label class="chk"><input id="chk-cont" type="checkbox" onchange="saveCont()"> <span data-i18n="cont_frame">Continuous Frame</span></label>
+          <div class="row" style="margin-top:9px;justify-content:space-between">
+            <div class="row">
+              <button id="btn-files-laser" class="btn sm" onclick="toggleFocus()">&#10035; Laser: OFF</button>
+              <label class="chk"><input id="chk-cont" type="checkbox" onchange="saveCont()"> <span data-i18n="cont_frame">Continuous Frame</span></label>
+            </div>
           </div>
         </div>
 
@@ -451,7 +460,7 @@ input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}
     <div class="card" style="max-width:680px">
       <div class="card-h"><span data-i18n="about_title">About Sculpfun TS1</span><span class="sub">Hardware &amp; Firmware Info</span></div>
       <div class="ov-box" style="margin-top:0"><strong>Board:</strong> Sculpfun Screen V1.1 (ESP32-WROOM-32U + Stock STM32F402 USB Host)</div>
-      <div class="ov-box"><strong>Custom Firmware:</strong> LightBridge TS1 v<span id="about-fw">2.5.2</span> (Clean-room open-source LVGL v8 + Modern WebUI)</div>
+      <div class="ov-box"><strong>Custom Firmware:</strong> LightBridge TS1 v<span id="about-fw">2.5.3</span> (Clean-room open-source LVGL v8 + Modern WebUI)</div>
       <div class="ov-box"><strong>Official Stock Reference:</strong> Compatible with Sculpfun TS1 Stock Firmware <strong>VER:1.1.32</strong> (STM32 USB bridge untouched)</div>
       <div class="ov-box"><strong>Direct Wi-Fi Streaming:</strong> Native TCP Port <strong>23</strong> (GRBL Ethernet/TCP) &amp; Bridge Port <strong>8080</strong></div>
       <div class="row" style="margin-top:14px">
@@ -608,6 +617,7 @@ function reconnectUsb(){ logCon('>> [USB Reconnect STM32...]', 'c-tx', true); ap
 function sendCmd(c){ logCon('>> ' + c, 'c-tx'); apiPost('/api/cmd', 'cmd=' + encodeURIComponent(c)); }
 function sendConInput(){ const inp = document.getElementById('con-in'); const v = inp.value.trim(); if(!v) return; inp.value = ''; sendCmd(v); }
 function setDist(v){ document.getElementById('jog-dist').value = v; document.getElementById('jog-dist-num').value = v; }
+function setSpd(v){ document.getElementById('jog-spd').value = v; document.getElementById('jog-spd-num').value = v; }
 function jog(dx, dy){
   const dist = parseFloat(document.getElementById('jog-dist-num').value||10);
   const spd  = parseInt(document.getElementById('jog-spd-num').value||3000, 10);
@@ -729,14 +739,21 @@ function renderStatus(){
   stEl.textContent = s.pc_busy ? 'PC Streaming' : (s.framing ? 'Framing' : (s.job_active ? (s.job_paused ? 'Paused' : 'Engraving') : (s.state==='Offline' ? 'Laser Offline' : s.state)));
   stEl.className = 'pill ' + ((s.state==='Alarm'||s.state==='Offline') ? 'red' : (s.framing||s.job_active||s.state==='Run'||s.pc_busy ? 'warn' : 'ok'));
   if(s.fw){ const afw = document.getElementById('about-fw'); if(afw) afw.textContent = s.fw; }
-  document.getElementById('st-pos').innerHTML = `X: ${Number(s.wx).toFixed(1)} &nbsp; Y: ${Number(s.wy).toFixed(1)}`;
+  document.getElementById('st-pos').innerHTML = `X: ${Number(s.wx).toFixed(1)} &nbsp; Y: ${Number(s.wy).toFixed(1)} &nbsp; S: ${s.job_s||0}`;
   document.getElementById('st-net').textContent = (s.ip||'192.168.4.1') + ' \u00b7 TCP :23 / :8080';
   document.getElementById('p-wx').textContent = Number(s.wx).toFixed(1);
   document.getElementById('p-wy').textContent = Number(s.wy).toFixed(1);
+  document.getElementById('p-s').textContent  = String(s.job_s||0);
 
-  document.getElementById('btn-laser').classList.toggle('on', !!(s.focus || s.flaser));
-  document.getElementById('laser-sub').textContent = (s.focus || s.flaser) ? 'ON ('+Number(s.fpwr).toFixed(1)+'%)' : 'OFF';
-  document.getElementById('laser-pwr-box').style.display = (s.focus || s.flaser) ? 'block' : 'none';
+  const lOn = !!(s.focus || s.flaser);
+  document.getElementById('btn-laser').classList.toggle('on', lOn);
+  document.getElementById('laser-sub').textContent = lOn ? 'ON ('+Number(s.fpwr).toFixed(1)+'%)' : 'OFF';
+  document.getElementById('laser-pwr-box').style.display = lOn ? 'block' : 'none';
+  const flBtn = document.getElementById('btn-files-laser');
+  if(flBtn){
+    flBtn.className = 'btn sm ' + (lOn ? 'ok' : '');
+    flBtn.innerHTML = lOn ? ('&#10035; Laser: ON ('+Number(s.fpwr).toFixed(1)+'%)') : '&#10035; Laser: OFF';
+  }
   document.getElementById('btn-air').classList.toggle('on', !!s.air);
   document.getElementById('air-sub').textContent = s.air ? 'ON (M8)' : 'OFF (M9)';
   document.getElementById('btn-frame').textContent = s.framing ? 'Stop Frame' : (I18N[curLang].frame||'Frame');
@@ -779,7 +796,7 @@ function connectWs(){
   if(IS_DEMO) return;
   try{
     ws = new WebSocket('ws://'+location.hostname+':81/', ['arduino']);
-    ws.onopen  = () => { wsOpen = true; };
+    ws.onopen  = () => { wsOpen = true; try{ ws.send('LB_WEBUI'); }catch(e){} };
     ws.onmessage = e => {
       if(typeof e.data !== 'string') return;
       const raw = e.data.trim();
@@ -790,7 +807,7 @@ function connectWs(){
       }
       raw.split('\n').forEach(l => {
         const line = l.trim();
-        if(!line || line.startsWith('CURRENT_ID:')) return;
+        if(!line || line.startsWith('CURRENT_ID:') || line.startsWith('ACTIVE_ID:')) return;
         const m = line.match(/^\$(\d+)=([^\s]+)/);
         if(m){ grblSettings[m[1]] = m[2]; renderGrblTable(); }
         const isErr = line.startsWith('error') || line.startsWith('ALARM');

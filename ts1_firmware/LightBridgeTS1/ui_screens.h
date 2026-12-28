@@ -280,7 +280,7 @@ private:
   enum TrKey {
     TR_CONNECT = 0, TR_CONNECTED, TR_CONTROL, TR_ENGRAVING, TR_SETUP,
     TR_GOTO, TR_CONSOLE, TR_LIMIT, TR_RESET, TR_AIR, TR_LASER,
-    TR_SLOW, TR_FAST, TR_TYPE_CMD, TR_FILES, TR_DELETE, TR_START,
+    TR_SLOW, TR_MEDIUM, TR_FAST, TR_TYPE_CMD, TR_FILES, TR_DELETE, TR_START,
     TR_CANCEL, TR_FRAME, TR_CONTINUOUS, TR_PAUSE, TR_RESUME, TR_STOP,
     TR_TUNE, TR_PWR_OV, TR_SPD_OV, TR_LANGUAGE, TR_WIFI, TR_ABOUT,
     TR_BUZZER, TR_DARK_UI, TR_BRIGHTNESS, TR_SCAN_WIFI, TR_ENABLE_AP,
@@ -301,38 +301,38 @@ private:
     static const char* T[7][TR_COUNT] = {
       // 0: English
       {"Connect","Connected","Control","Engraving","Set Up","Go To","Console","Limit","Reset","Air Assist","Laser",
-       "Slow","Fast","Tap to Type G-code Command","File","Delete","Start","Cancel","Frame","Continuous",
+       "Slow","Medium","Fast","Tap to Type G-code Command","File","Delete","Start","Cancel","Frame","Continuous",
        "Pause","Resume","Stop","Tune","Laser Power Override","Feed Speed Override","Language","Wi-Fi","About",
        "Buzzer","Dark UI","Brightness","Scan Wi-Fi","Enable Direct AP Hotspot"},
       // 1: Francais
       {"Connecter","Connecte","Controle","Gravure","Reglages","Aller a","Console","Limites","Debloq.","Air","Laser",
-       "Lent","Rapide","Taper commande G-code","Fichiers","Suppr.","Demarrer","Annuler","Cadre","Continu",
+       "Lent","Moyen","Rapide","Taper commande G-code","Fichiers","Suppr.","Demarrer","Annuler","Cadre","Continu",
        "Pause","Repr.","Arret","Regler","Puissance Laser","Vitesse Avance","Langue","Wi-Fi","A propos",
        "Buzzer","Sombre","Luminos.","Scanner","Activer Hotspot AP"},
       // 2: Deutsch
       {"Verbinden","Verbunden","Steuerung","Gravur","Einstell.","Gehe zu","Konsole","Limit","Reset","Luft","Laser",
-       "Langs.","Schnell","G-Code Befehl tippen","Dateien","Loeschen","Start","Abbruch","Rahmen","Dauerhaft",
+       "Langs.","Mittel","Schnell","G-Code Befehl tippen","Dateien","Loeschen","Start","Abbruch","Rahmen","Dauerhaft",
        "Pause","Weiter","Stopp","Anpassen","Laser-Leistung","Vorschub-Tempo","Sprache","WLAN","Ueber",
        "Ton","Dunkel","Helligk.","Scannen","AP Hotspot aktivieren"},
       // 3: Espanol
       {"Conectar","Conectado","Control","Grabado","Ajustes","Ir a","Consola","Limites","Reset","Aire","Laser",
-       "Lento","Rapido","Escribir comando G-code","Archivos","Borrar","Iniciar","Cancelar","Marco","Continuo",
+       "Lento","Medio","Rapido","Escribir comando G-code","Archivos","Borrar","Iniciar","Cancelar","Marco","Continuo",
        "Pausa","Seguir","Parar","Ajustar","Potencia Laser","Velocidad Avance","Idioma","Wi-Fi","Acerca",
        "Sonido","Oscuro","Brillo","Buscar","Activar Hotspot AP"},
       // 4: Italiano
       {"Connetti","Connesso","Controllo","Incisione","Imposta","Vai a","Console","Limiti","Reset","Aria","Laser",
-       "Lento","Veloce","Scrivi comando G-code","File","Elimina","Avvia","Annulla","Cornice","Continuo",
+       "Lento","Medio","Veloce","Scrivi comando G-code","File","Elimina","Avvia","Annulla","Cornice","Continuo",
        "Pausa","Riprendi","Stop","Regola","Potenza Laser","Velocita Avanz.","Lingua","Wi-Fi","Info",
        "Suono","Scuro","Luminos.","Cerca","Attiva Hotspot AP"},
       // 5: Polski
       {"Polacz","Polaczono","Sterow.","Grawer.","Ustaw.","Idz do","Konsola","Limit","Reset","Nadmuch","Laser",
-       "Wolno","Szybko","Wpisz komende G-code","Pliki","Usun","Start","Anuluj","Ramka","Ciagla",
+       "Wolno","Sredni","Szybko","Wpisz komende G-code","Pliki","Usun","Start","Anuluj","Ramka","Ciagla",
        "Pauza","Wznow","Stop","Korekta","Moc Lasera","Predkosc Ruchu","Jezyk","Wi-Fi","Info",
        "Dzwiek","Ciemny","Jasnosc","Skanuj","Wlacz Hotspot AP"},
       // 6: Simplified Chinese (rendered natively via ts1_font_zh_16!)
       {"\xE8\xBF\x9E\xE6\x8E\xA5","\xE5\xB7\xB2\xE8\xBF\x9E\xE6\x8E\xA5","\xE6\x8E\xA7\xE5\x88\xB6","\xE9\x9B\x95\xE5\x88\xBB","\xE8\xAE\xBE\xE7\xBD\xAE",
        "\xE7\xA7\xBB\xE5\x8A\xA8\xE5\x88\xB0","\xE6\x8E\xA7\xE5\x88\xB6\xE5\x8F\xB0","\xE9\x99\x90\xE4\xBD\x8D","\xE8\xA7\xA3\xE9\x94\x81","\xE6\xB0\x94\xE6\xB3\xB5","\xE6\xBF\x80\xE5\x85\x89",
-       "\xE6\x85\xA2\xE9\x80\x9F","\xE5\xBF\xAB\xE9\x80\x9F","\xE7\x82\xB9\xE5\x87\xBB\xE8\xBE\x93\xE5\x85\xA5 G-code \xE5\x91\xBD\xE4\xBB\xA4","\xE6\x96\x87\xE4\xBB\xB6",
+       "\xE6\x85\xA2\xE9\x80\x9F","Medium","\xE5\xBF\xAB\xE9\x80\x9F","\xE7\x82\xB9\xE5\x87\xBB\xE8\xBE\x93\xE5\x85\xA5 G-code \xE5\x91\xBD\xE4\xBB\xA4","\xE6\x96\x87\xE4\xBB\xB6",
        "\xE5\x88\xA0\xE9\x99\xA4","\xE5\xBC\x80\xE5\xA7\x8B","\xE5\x8F\x96\xE6\xB6\x88","\xE5\xB7\xA1\xE8\xBE\xB9","\xE8\xBF\x9E\xE7\xBB\xAD",
        "\xE6\x9A\x82\xE5\x81\x9C","\xE7\xBB\xA7\xE7\xBB\xAD","\xE5\x81\x9C\xE6\xAD\xA2","\xE8\xB0\x83\xE8\x8A\x82","\xE5\x8A\x9F\xE7\x8E\x87\xE5\x80\x8D\xE7\x8E\x87","\xE9\x80\x9F\xE5\xBA\xA6\xE5\x80\x8D\xE7\x8E\x87",
        "\xE8\xAF\xAD\xE8\xA8\x80","Wi-Fi","\xE5\x85\xB3\xE4\xBA\x8E","\xE8\x9C\x82\xE9\xB8\xA3\xE5\x99\xA8","\xE6\xB7\xB1\xE8\x89\xB2\xE6\xA8\xA1\xE5\xBC\x8F","\xE4\xBA\xAE\xE5\xBA\xA6",
@@ -402,6 +402,7 @@ private:
   // Control Widgets
   lv_obj_t* lblCtrlX_     = nullptr;
   lv_obj_t* lblCtrlY_     = nullptr;
+  lv_obj_t* lblCtrlS_     = nullptr;
   lv_obj_t* lblBtnGoTo_   = nullptr;
   lv_obj_t* lblBtnCon_    = nullptr;
   lv_obj_t* imgBtnLimit_  = nullptr;
@@ -418,7 +419,7 @@ private:
   lv_obj_t* lblJogStep_   = nullptr;
   lv_obj_t* imgJogWheel_  = nullptr;
   int       jogStepIdx_   = 1;
-  bool      jogFast_      = false;
+  int       jogSpdIdx_    = 0; // 0=Slow(2000), 1=Medium(6000), 2=Fast(11000)
 
   // Console Widgets
   lv_obj_t* conScroll_    = nullptr;
@@ -743,27 +744,32 @@ private:
     makeHomeTile(322, "Set Up",    nullptr,       &lblHomeSetup_, true,  PAGE_SETUP);
   }
 
-  // ---- Screen 1: CONTROL (with 5 Separate Tactile Jog Buttons!) ----
+  // ---- Screen 1: CONTROL (with X / Y / S Telemetry + 5 Separate Tactile Jog Buttons!) ----
   void buildControlPage() {
     lv_obj_t* p = pages_[PAGE_CONTROL];
 
-    lv_obj_t* cx = makeCard(p, 16, 52, 116, 36, 7);
-    makeLabel(cx, 10, 8, "X", &stBlueTxt_, &lv_font_montserrat_16);
-    makeLabel(cx, 25, 8, "|", &stDim_,     &lv_font_montserrat_14);
-    lblCtrlX_ = makeLabel(cx, 35, 9, "0.0", &stInk_, &lv_font_montserrat_14);
+    lv_obj_t* cx = makeCard(p, 14, 52, 96, 36, 7);
+    makeLabel(cx, 8,  8, "X", &stBlueTxt_, &lv_font_montserrat_16);
+    makeLabel(cx, 22, 8, "|", &stDim_,     &lv_font_montserrat_14);
+    lblCtrlX_ = makeLabel(cx, 30, 9, "0.0", &stInk_, &lv_font_montserrat_14);
 
-    lv_obj_t* cy = makeCard(p, 138, 52, 116, 36, 7);
-    makeLabel(cy, 10, 8, "Y", &stBlueTxt_, &lv_font_montserrat_16);
-    makeLabel(cy, 25, 8, "|", &stDim_,     &lv_font_montserrat_14);
-    lblCtrlY_ = makeLabel(cy, 35, 9, "0.0", &stInk_, &lv_font_montserrat_14);
+    lv_obj_t* cy = makeCard(p, 114, 52, 96, 36, 7);
+    makeLabel(cy, 8,  8, "Y", &stBlueTxt_, &lv_font_montserrat_16);
+    makeLabel(cy, 22, 8, "|", &stDim_,     &lv_font_montserrat_14);
+    lblCtrlY_ = makeLabel(cy, 30, 9, "0.0", &stInk_, &lv_font_montserrat_14);
 
-    lv_obj_t* bGo = makeBtn(p, 260, 52, 96, 36, "Go To", &stBtnPri_, &lv_font_montserrat_14, &lblBtnGoTo_);
+    lv_obj_t* cs = makeCard(p, 214, 52, 84, 36, 7);
+    makeLabel(cs, 8,  8, "S", &stOrangeTxt_, &lv_font_montserrat_16);
+    makeLabel(cs, 21, 8, "|", &stDim_,       &lv_font_montserrat_14);
+    lblCtrlS_ = makeLabel(cs, 29, 9, "0", &stInk_, &lv_font_montserrat_14);
+
+    lv_obj_t* bGo = makeBtn(p, 304, 52, 76, 36, "Go To", &stBtnPri_, &lv_font_montserrat_14, &lblBtnGoTo_);
     lv_obj_add_event_cb(bGo, [](lv_event_t*) {
       ts1Beep(*instance_->cfg_);
       instance_->openGoToModal();
     }, LV_EVENT_CLICKED, nullptr);
 
-    lv_obj_t* bCon = makeBtn(p, 362, 52, 102, 36, "Console", &stBtnSoft_, &lv_font_montserrat_14, &lblBtnCon_);
+    lv_obj_t* bCon = makeBtn(p, 384, 52, 82, 36, "Console", &stBtnSoft_, &lv_font_montserrat_14, &lblBtnCon_);
     lv_obj_add_event_cb(bCon, [](lv_event_t*) {
       ts1Beep(*instance_->cfg_);
       instance_->showPage(PAGE_CONSOLE);
@@ -831,13 +837,14 @@ private:
     lv_obj_t* bPwrP = makeBtn(boxLaserPwr_, 168, 3, 34, 26, "+", &stBtnPri_, &lv_font_montserrat_16);
     lv_obj_add_event_cb(bPwrP, [](lv_event_t*) { instance_->stepFramePower(+0.1f); }, LV_EVENT_CLICKED, nullptr);
 
-    // Right side: Slow/Fast + 1mm/10mm/50mm + 5-Button Tactile Jog Wheel
+    // Right side: Slow/Medium/Fast + 1mm/10mm/50mm + 5-Button Tactile Jog Wheel
     lv_obj_t* bSpd = makeBtn(p, 254, 96, 100, 34, "Slow", &stCard_, &lv_font_montserrat_14, &lblJogSpd_);
     lv_obj_add_style(lblJogSpd_, &stInk_, 0);
     lv_obj_add_event_cb(bSpd, [](lv_event_t*) {
+      static const int spds[3] = {2000, 6000, 11000};
       ts1Beep(*instance_->cfg_);
-      instance_->jogFast_ = !instance_->jogFast_;
-      instance_->cfg_->jog_speed = instance_->jogFast_ ? 6000 : 2000;
+      instance_->jogSpdIdx_ = (instance_->jogSpdIdx_ + 1) % 3;
+      instance_->cfg_->jog_speed = spds[instance_->jogSpdIdx_];
       instance_->markDirty();
     }, LV_EVENT_CLICKED, nullptr);
 
@@ -875,8 +882,9 @@ private:
         int id = (int)(intptr_t)lv_event_get_user_data(e);
         if (id == 0) { s->bridge_->sendHome(); return; }
         static const float steps[3] = {1.0f, 10.0f, 50.0f};
+        static const int   spds[3]  = {2000, 6000, 11000};
         float d = steps[s->jogStepIdx_];
-        int spd = s->jogFast_ ? 6000 : 2000;
+        int spd = spds[s->jogSpdIdx_];
         if (id == 1)      s->bridge_->sendJog(0,  d, spd); // Up (+Y)
         else if (id == 2) s->bridge_->sendJog(0, -d, spd); // Down (-Y)
         else if (id == 3) s->bridge_->sendJog(-d, 0, spd); // Left (-X)
@@ -2128,15 +2136,18 @@ private:
     }
 
     if (page_ == PAGE_CONTROL) {
-      char xb[16], yb[16], pb[28];
+      char xb[16], yb[16], sb[16], pb[28];
       snprintf(xb, sizeof(xb), "%.1f", bridge_->wx);
       snprintf(yb, sizeof(yb), "%.1f", bridge_->wy);
+      snprintf(sb, sizeof(sb), "%d", bridge_->curS);
       lv_label_set_text(lblCtrlX_, xb);
       lv_label_set_text(lblCtrlY_, yb);
+      lv_label_set_text(lblCtrlS_, sb);
 
       static const char* stepTxt[3] = {"1mm", "10mm", "50mm"};
+      static const TrKey spdKeys[3] = {TR_SLOW, TR_MEDIUM, TR_FAST};
       lv_label_set_text(lblJogStep_, stepTxt[jogStepIdx_]);
-      lv_label_set_text(lblJogSpd_,  jogFast_ ? tr(TR_FAST) : tr(TR_SLOW));
+      lv_label_set_text(lblJogSpd_,  tr(spdKeys[jogSpdIdx_]));
 
       snprintf(pb, sizeof(pb), "Power: %.1f%%", cfg_->frame_power_pct);
       lv_label_set_text(lblLaserPwr_, pb);

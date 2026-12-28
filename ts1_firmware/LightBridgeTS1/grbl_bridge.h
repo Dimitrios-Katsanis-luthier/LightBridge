@@ -48,6 +48,7 @@ public:
   uint32_t lastPcAnyMs = 0;     // Last byte (including '?') from PC TCP client
   bool isPcBusy() const { return pcConnected && lastPcTxMs > 0 && (millis() - lastPcTxMs < 3500); }
   String lastRxLine    = "";
+  String lastStatusLine = "<Idle|WPos:0.000,0.000,0.000|FS:0,0>";
   String lastRawHex    = "";
   uint32_t rxBytesTotal = 0;
   uint32_t lastRxMs    = 0;
@@ -83,6 +84,10 @@ public:
 
   // Callback when a complete line arrives from GRBL (used by WebSocket :81)
   std::function<void(const String&)> onRxLine;
+
+  // Callback for local TS1 commands arriving over TCP :8080 / :23 ($I, [ESP...], $SD/...)
+  std::function<String(const String&, uint16_t)> onTcpLocalCmd;
+  std::function<void(const String&, uint16_t)>   onTcpEvent;
 
   void begin(TS1Config* config) {
     cfg_ = config;
@@ -148,12 +153,7 @@ public:
             if (laserFocusOn) setFocusLaser(false, false);
             if (framingActive) stopFrame(false);
           }
-          if (pcClientPort == DIRECT_TCP_PORT) {
-            // Filter optional Telnet IAC (0xFF <cmd> [opt]) sequences for port 23 clients
-            writeFilteredTelnet(buf, n);
-          } else {
-            Serial2.write(buf, n);
-          }
+          processTcpRxBytes(buf, n);
         }
       }
     } else if (pcConnected) {
@@ -163,6 +163,9 @@ public:
       lastPcTxMs = 0;
       lastPcAnyMs = 0;
       telnetSkip_ = 0;
+      tcpAtLineStart_ = true;
+      tcpCaptureLine_ = false;
+      tcpLineBuf_ = "";
       tcpClient_.stop();
     }
 
@@ -696,6 +699,9 @@ private:
   WiFiServer tcpBridgeServer_{BRIDGE_PORT};
   WiFiClient tcpClient_;
   uint8_t telnetSkip_ = 0;
+  bool    tcpAtLineStart_ = true;
+  bool    tcpCaptureLine_ = false;
+  String  tcpLineBuf_;
 
   String rxAccum_;
   uint32_t lastPollMs_ = 0;
@@ -782,6 +788,10 @@ private:
     pcClientIp = tcpClient_.remoteIP().toString();
     pcClientPort = port;
     telnetSkip_ = 0;
+    tcpAtLineStart_ = true;
+    tcpCaptureLine_ = false;
+    tcpLineBuf_ = "";
+    if (onTcpEvent) onTcpEvent("CONN " + pcClientIp, port);
     if (laserFocusOn) setFocusLaser(false, false);
     if (framingActive) stopFrame(false);
   }
@@ -791,22 +801,72 @@ private:
     acceptOne(tcpBridgeServer_, BRIDGE_PORT);
   }
 
-  void writeFilteredTelnet(const uint8_t* buf, int n) {
+  // Zero-latency TCP -> UART2 forwarder with local TS1 interception for '[' ([ESP...]) & '$' ($I, $SD/...) lines
+  void processTcpRxBytes(const uint8_t* buf, int n) {
     for (int i = 0; i < n; ++i) {
       uint8_t b = buf[i];
-      if (telnetSkip_ > 0) {
-        if (telnetSkip_ == 2) {
-          // IAC followed by command byte (DO/DONT/WILL/WONT have 1 option byte)
-          telnetSkip_ = (b >= 251 && b <= 254) ? 1 : 0;
+      if (pcClientPort == DIRECT_TCP_PORT) {
+        if (telnetSkip_ > 0) {
+          telnetSkip_ = (telnetSkip_ == 2 && b >= 251 && b <= 254) ? 1 : 0;
+          continue;
+        }
+        if (b == 0xFF) { telnetSkip_ = 2; continue; }
+      }
+
+      // Immediate GRBL realtime single-byte commands ALWAYS bypass line capture!
+      if (b == '?' || b == '!' || b == '~' || b == 0x18 || b == 0x85 || (b >= 0x90 && b <= 0x9F)) {
+        if (b == '?' && !laserConnected && tcpClient_ && tcpClient_.connected()) {
+          // Reply with cached status when laser is offline so phone/PC apps see TS1 alive!
+          String st = lastStatusLine + "\r\n";
+          tcpClient_.write((const uint8_t*)st.c_str(), st.length());
         } else {
-          telnetSkip_ = 0;
+          Serial2.write(b);
         }
         continue;
       }
-      if (b == 0xFF) {
-        telnetSkip_ = 2;
+
+      if (tcpCaptureLine_) {
+        if (b == '\r' || b == '\n') {
+          String cmd = tcpLineBuf_;
+          cmd.trim();
+          tcpLineBuf_ = "";
+          tcpCaptureLine_ = false;
+          tcpAtLineStart_ = true;
+          if (cmd.length() > 0) {
+            if (onTcpEvent) onTcpEvent(cmd, pcClientPort);
+            String resp = onTcpLocalCmd ? onTcpLocalCmd(cmd, pcClientPort) : "";
+            if (resp.length() > 0) {
+              if (tcpClient_ && tcpClient_.connected()) {
+                tcpClient_.write((const uint8_t*)resp.c_str(), resp.length());
+              }
+            } else {
+              Serial2.print(cmd);
+              Serial2.print('\n');
+            }
+          }
+        } else if (tcpLineBuf_.length() < 128) {
+          tcpLineBuf_ += (char)b;
+        }
         continue;
       }
+
+      if (tcpAtLineStart_) {
+        if (b == '\r' || b == '\n') {
+          Serial2.write(b);
+          continue;
+        }
+        if (b == '[' || b == '$') {
+          tcpCaptureLine_ = true;
+          tcpAtLineStart_ = false;
+          tcpLineBuf_ = "";
+          tcpLineBuf_ += (char)b;
+          continue;
+        }
+        tcpAtLineStart_ = false;
+      } else if (b == '\r' || b == '\n') {
+        tcpAtLineStart_ = true;
+      }
+
       Serial2.write(b);
     }
   }
@@ -977,6 +1037,7 @@ private:
     }
 
     if (line.startsWith("<") && line.endsWith(">")) {
+      lastStatusLine = line;
       int bar1 = line.indexOf('|');
       if (bar1 > 1) {
         String st = line.substring(1, bar1);

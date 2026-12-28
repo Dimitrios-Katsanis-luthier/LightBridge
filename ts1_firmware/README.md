@@ -2,7 +2,7 @@
 
 **Unofficial, clean-room open-source LVGL v8 firmware and modern WebUI for the Sculpfun TS1 Touchscreen (`Sculpfun Screen V1.1`), adding native Direct Wi-Fi GRBL TCP (`:23`), LightBridge (`:8080`), persistent NVS Wi-Fi credentials, Control-linked framing laser power, working Go To X/Y, live GRBL Console, and Dark/Light UI.**
 
-- **Current Version:** `v2.5.2` (Stock Feature Reference: `VER 1.1.32`)
+- **Current Version:** `v2.5.3` (Stock Feature Reference: `VER 1.1.32`)
 - **Supported Hardware:** Sculpfun TS1 (`Sculpfun Screen V1.1` PCB — ESP32-WROOM-32U 8 MB Flash + untouched stock STM32F402RCT6 USB-A Host bridge + ST7796S 480×320 SPI TFT + FT6336U I2C capacitive touch)
 - **License:** MIT — see [../LICENSE](../LICENSE)
 
@@ -44,13 +44,13 @@
 
 ## ✨ What's Improved Over Stock Firmware (`VER 1.1.32`)
 
-| Feature | Stock `1.1.32` | LightBridge TS1 `v2.5.2` |
+| Feature | Stock `1.1.32` | LightBridge TS1 `v2.5.3` |
 | --- | --- | --- |
 | **Wi-Fi Password Persistence** | Frequently drops / asks to rescan & re-enter password | Saved permanently in ESP32 NVS (`lbts1`) with auto-reconnect and zero radio sleep |
-| **Native Direct Wi-Fi GRBL Streaming** | Not supported (must export & upload files manually) | **Native TCP Port `:23`** (direct Ethernet/TCP GRBL) **+ Port `:8080`** (LightBridge VCP) |
-| **Adjustable Framing Laser & Safety Toggle** | Fixed bright beam, cannot disable or lower power | **Follows Control → Laser ON/OFF** (defaults **OFF** `M5/S0`); adjustable **`0.1%–5.0%`** aiming power (`$30` aware) |
+| **Native Direct Wi-Fi GRBL Streaming** | Not supported (must export & upload files manually) | **Native TCP Port `:23`** (direct Ethernet/TCP GRBL) **+ Port `:8080`** (LightBridge VCP & Sculpfun mobile app compatible) |
+| **Adjustable Framing Laser & Safety Toggle** | Fixed bright beam, cannot disable or lower power | **Follows Control → Laser ON/OFF** (defaults **OFF** `M5/S0`); adjustable **`0.1%–5.0%`** aiming power (`$30` aware); quick **Laser ON/OFF** toggle also right under Frame in WebUI Files |
 | **Continuous Framing + Instant Clean Stop** | No continuous toggle / buffers extra laps | **Continuous** checkbox under Frame; **Stop** uses non-alarm Feed Hold (`!`) → clean flush → auto `$X` unlock (zero extra laps, zero `error:9`) |
-| **Working "Go To X, Y" + Live Coordinates** | Missing / coordinates stuck at `0.0` on S9 | Dedicated **Go To X, Y** numeric keypad + live `WPos` `X`/`Y` on both touchscreen and WebUI |
+| **Working "Go To X, Y", Live `X / Y / S` & 3 Jog Speeds** | Missing Go To / coordinates stuck at `0.0` / 2 jog speeds | Dedicated **Go To X, Y** numeric keypad, live **`X` / `Y` / `S`** (laser PWM power) telemetry on both TS1 & WebUI, and **Slow / Medium / Fast** (`2000 / 6000 / 11000 mm/min`) jog speeds |
 | **Live GRBL Console** | WebUI only | Built-in **Touchscreen Console** (quick buttons `?`, `$I`, `$$`, `$H`, `$X`, `Clear` + keyboard) + **Inline WebUI Console** |
 | **UI Theme & Languages** | Light theme only | Live **Slate-Grey Dark / Light UI** toggle, 4× supersampled icons, 7 languages (EN, 简体中文, FR, DE, ES, IT, PL) |
 | **SD File Browser & Engraving Progress** | Slow scrolling filenames, no ETA | 6-file grid with smooth Up/Down page nav, instant header bounds check (`< 120 ms` even on 7 MB files), **Elapsed + Remaining** ETA, live Power/Speed overrides |
@@ -87,10 +87,10 @@
 
 ### Method A — One-Click Windows GUI Flasher App (Recommended)
 
-Download **`LightBridgeTS1_v2.5.2_Flasher.exe`** from the [**GitHub Releases**](https://github.com/Dimitrios-Katsanis-luthier/LightBridge/releases) page (it bundles `esptool`, `pyserial`, and the verified `v2.5.2` firmware — no Python or Arduino IDE required).
+Download **`LightBridgeTS1_v2.5.3_Flasher.exe`** from the [**GitHub Releases**](https://github.com/Dimitrios-Katsanis-luthier/LightBridge/releases) page (it bundles `esptool`, `pyserial`, and the verified `v2.5.3` firmware — no Python or Arduino IDE required).
 
 1. **Unplug the laser** from the TS1's USB-A port and connect the TS1's **USB-C port** to your PC.
-2. Launch **`LightBridgeTS1_v2.5.2_Flasher.exe`** (or run from source: `python ts1_firmware/flasher/LightBridgeTS1_Flasher.py`).
+2. Launch **`LightBridgeTS1_v2.5.3_Flasher.exe`** (or run from source: `python ts1_firmware/flasher/LightBridgeTS1_Flasher.py`).
 3. Confirm your **`USB-SERIAL CH340 (COMx)`** port is selected (click **Refresh** if needed).
 4. **Step 1 — Back Up Factory Firmware (Mandatory for Safety):**
    - Click **`Backup Factory`** (`STEP 1`) and save `ts1_factory_8mb_backup.bin` somewhere safe (~5 minutes at `230400` baud).
@@ -100,7 +100,7 @@ Download **`LightBridgeTS1_v2.5.2_Flasher.exe`** from the [**GitHub Releases**](
    - When flashing finishes with `Hash of data verified`, the TS1 automatically reboots into the new UI!
 
 #### How to Restore Original Factory Firmware Anytime
-1. Open **`LightBridgeTS1_v2.5.2_Flasher.exe`**, select your CH340 COM port.
+1. Open **`LightBridgeTS1_v2.5.3_Flasher.exe`**, select your CH340 COM port.
 2. Click **`Restore Stock`** (`RESTORE`) and pick your saved `ts1_factory_8mb_backup.bin` (~5 minutes).
 
 ---
@@ -116,9 +116,9 @@ pip install esptool
    ```bash
    python -m esptool --chip esp32 --port COM7 --baud 230400 read-flash 0x0 0x800000 ts1_factory_8mb_backup.bin
    ```
-2. **Flash the single merged firmware binary** (`LightBridgeTS1_v2.5.2_merged.bin` from Releases):
+2. **Flash the single merged firmware binary** (`LightBridgeTS1_v2.5.3_merged.bin` from Releases):
    ```bash
-   python -m esptool --chip esp32 --port COM7 --baud 230400 write-flash --flash-mode dio --flash-size 8MB 0x0 LightBridgeTS1_v2.5.2_merged.bin
+   python -m esptool --chip esp32 --port COM7 --baud 230400 write-flash --flash-mode dio --flash-size 8MB 0x0 LightBridgeTS1_v2.5.3_merged.bin
    ```
 3. **Restore factory firmware (if ever needed):**
    ```bash
@@ -153,7 +153,7 @@ powershell -ExecutionPolicy Bypass -File ts1_firmware\flasher\build_flasher.ps1
 
 1. **Connect Wi-Fi:** On the TS1 go to **Set Up → Wi-Fi → STA**, tap **Scan Wi-Fi**, select your 2.4 GHz network, enter your password, and tap **Connect** (your credentials are saved permanently in NVS).
 2. **Connect Your Laser:** Power your TS1 via 12V and plug your powered-on GRBL laser (e.g. Sculpfun S9) into the TS1's **USB-A** port. The Home **Connect** button turns green (**Connected**) and the header shows **Idle** (or **Alarm** if homing `$22=1` is enabled — press **Home** `$H` first!).
-3. **Open the Modern WebUI:** Visit `http://<TS1-IP>/` (or `http://sculpfun-ts1.local/`) in any browser on your phone or PC.
+3. **Open the Modern WebUI:** Visit `http://<TS1-IP>/` (or `http://SCULPFUN_TS1.local/`) in any browser on your phone or PC.
 4. **Direct Ethernet/TCP Connection from Desktop Laser Software:**
    - Connect directly to `<TS1-IP>` on **TCP Port `23`** (native Ethernet/TCP GRBL — zero Virtual COM Port required!), **or**
    - Use **LightBridge** on Windows pointed at `<TS1-IP>:8080` if your desktop software only supports COM ports.

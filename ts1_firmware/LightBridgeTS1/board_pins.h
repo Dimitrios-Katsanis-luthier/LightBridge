@@ -38,7 +38,7 @@ static constexpr uint32_t LASER_BAUD      = 115200;
 static constexpr uint16_t DIRECT_TCP_PORT = 23;    // Native GRBL Ethernet/TCP direct streaming (zero VCP!)
 static constexpr uint16_t BRIDGE_PORT     = 8080;  // Standard TCP GRBL port for LightBridge
 static constexpr uint16_t WS_PORT         = 81;    // WebSocket live GRBL console port
-static constexpr const char* FW_VERSION        = "2.5.2";
+static constexpr const char* FW_VERSION        = "2.5.3";
 static constexpr const char* STOCK_REF_VERSION = "1.1.32";
 static constexpr const char* DEFAULT_AP   = "Sculpfun-TS1";
 static constexpr const char* DEFAULT_PASS = "12345678";
@@ -88,8 +88,8 @@ struct TS1Config {
     if (ap_name.length() > 31) ap_name = ap_name.substring(0, 31);
     frame_power_pct = constrain(frame_power_pct, 0.0f, 5.0f);
     if (s_max != 255 && s_max != 1000) s_max = 1000;
-    frame_speed     = constrain(frame_speed, 300, 10000);
-    jog_speed       = constrain(jog_speed, 300, 10000);
+    frame_speed     = constrain(frame_speed, 300, 12000);
+    jog_speed       = constrain(jog_speed, 300, 12000);
     brightness_pct  = constrain(brightness_pct, (uint8_t)15, (uint8_t)100);
   }
 

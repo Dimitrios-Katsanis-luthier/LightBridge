@@ -86,8 +86,11 @@ static void maintainWifi() {
   if (WiFi.status() == WL_CONNECTED) {
     if (!mdnsStarted) {
       MDNS.end();
-      mdnsStarted = MDNS.begin("sculpfun-ts1");
-      Serial.printf("[WiFi] Connected! IP=%s RSSI=%d dBm (TCP :%u / :%u)\n",
+      mdnsStarted = MDNS.begin("SCULPFUN_TS1");
+      if (mdnsStarted) {
+        MDNS.addService("http", "tcp", 80);
+      }
+      Serial.printf("[WiFi] Connected! IP=%s RSSI=%d dBm (mDNS: SCULPFUN_TS1.local, TCP :%u / :%u)\n",
                     WiFi.localIP().toString().c_str(), WiFi.RSSI(),
                     DIRECT_TCP_PORT, BRIDGE_PORT);
       ui.markDirty();
