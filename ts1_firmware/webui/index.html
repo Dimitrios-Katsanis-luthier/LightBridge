@@ -92,7 +92,7 @@ input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}
 
 /* Fixed stationary console height with dedicated vertical scrollbar — NEVER stretches! */
 .console-out{height:316px;max-height:316px;min-height:316px;overflow-y:auto;overflow-x:hidden;background:var(--console);color:#d7e2f2;border:1px solid var(--border);border-radius:10px;padding:10px;font:12px/1.46 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
-.prev-cv{width:100%;height:386px;display:block;background:var(--console);border:1px solid var(--border);border-radius:10px}
+.console-files{height:470px;max-height:470px;min-height:470px;font-size:12px}
 .c-tx{color:#7cc4ff} .c-rx{color:#9ee39e} .c-err{color:#ff8a8a}
 .grbl-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
 .grbl-tbl th,.grbl-tbl td{padding:6px 8px;border-bottom:1px solid var(--border);text-align:left}
@@ -340,26 +340,13 @@ input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}
         </div>
       </div>
 
-      <!-- Column 3 (Right — Live 2D G-Code Vector Preview) -->
+      <!-- Column 3 (Right — Dedicated Stationary Console) -->
       <div class="card">
         <div class="card-h">
-          <span data-i18n="file_preview">File Preview</span>
-          <div class="row">
-            <span id="prev-dim" class="pill coord">-- &times; -- mm</span>
-            <button class="btn sm" onclick="reloadPreview()">Fit</button>
-          </div>
+          <span data-i18n="console">Console</span>
+          <button class="btn sm" data-i18n="clear" onclick="document.getElementById('print-con').textContent=''">Clear</button>
         </div>
-        <canvas id="prev-cv" class="prev-cv"></canvas>
-        <div class="row" style="justify-content:space-between;margin-top:8px">
-          <span id="prev-bounds" class="sub">Select a G-code file to preview</span>
-          <span id="prev-stat" class="sub"></span>
-        </div>
-        <div class="prog-track" style="height:6px;margin-top:6px"><div id="prev-bar" class="prog-fill" style="background:var(--orange);transition:none"></div></div>
-        <div class="row" style="margin-top:8px;gap:12px;font-size:11.5px">
-          <span style="display:inline-flex;align-items:center;gap:5px"><span style="width:12px;height:3px;background:#f59e0b;display:inline-block;border-radius:2px"></span><span class="sub">Laser Burn</span></span>
-          <span style="display:inline-flex;align-items:center;gap:5px"><span style="width:12px;height:2px;background:rgba(122,168,248,.45);display:inline-block"></span><span class="sub">Travel (G0)</span></span>
-          <span style="display:inline-flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border:1.5px dashed #3abc76;display:inline-block"></span><span class="sub">Frame Box</span></span>
-        </div>
+        <div id="print-con" class="console-out console-files"></div>
       </div>
     </div>
   </section>
@@ -608,13 +595,16 @@ function openWifiSub(w){
   document.getElementById('wsub-sta').style.display = (w==='sta')?'block':'none';
   document.getElementById('wsub-ap').style.display  = (w==='ap')?'block':'none';
 }
-function logCon(txt, cls){
+function logCon(txt, cls, alsoPrint){
   if(!document.getElementById('con-verb').checked && txt.startsWith('<')) return;
-  const el = document.getElementById('con-out'); if(!el) return;
-  const d = document.createElement('div'); d.className = cls||''; d.textContent = txt;
-  el.appendChild(d);
-  while(el.childNodes.length > 260) el.removeChild(el.firstChild);
-  if(document.getElementById('con-auto').checked) el.scrollTop = el.scrollHeight;
+  const targets = alsoPrint ? ['con-out','print-con'] : ['con-out'];
+  targets.forEach(tid=>{
+    const el = document.getElementById(tid); if(!el) return;
+    const d = document.createElement('div'); d.className = cls||''; d.textContent = txt;
+    el.appendChild(d);
+    while(el.childNodes.length > 260) el.removeChild(el.firstChild);
+    if(document.getElementById('con-auto').checked) el.scrollTop = el.scrollHeight;
+  });
 }
 function apiPost(url, body){
   if(IS_DEMO){ logCon('>> ' + url + ' ' + (body||''), 'c-tx'); return Promise.resolve(); }
@@ -654,15 +644,13 @@ function stepPower(d){
 function savePwr(){ apiPost('/api/config', 'fpwr='+encodeURIComponent(document.getElementById('pwr-rng').value)); }
 function saveCont(){ apiPost('/api/config', 'cframe='+(document.getElementById('chk-cont').checked?'1':'0')); }
 function toggleFrame(){
-  abortPreview();
   if(state.framing) apiPost('/api/frame', 'action=stop');
   else apiPost('/api/frame', 'action=start&path='+encodeURIComponent(selPath)+'&cont='+(document.getElementById('chk-cont').checked?'1':'0'));
 }
-function startSelectedSd(){ abortPreview(); if(selPath) apiPost('/api/sd/run', 'path='+encodeURIComponent(selPath)); }
+function startSelectedSd(){ if(selPath) apiPost('/api/sd/run', 'path='+encodeURIComponent(selPath)); }
 function deleteSelectedSd(){
   if(!selPath || !confirm('Delete '+selName+' from MicroSD?')) return;
-  abortPreview();
-  apiPost('/api/sd/delete', 'path='+encodeURIComponent(selPath)).then(()=>{ selPath=''; selName=''; document.getElementById('sel-file-lbl').textContent='None selected'; clearPreview(); loadSdFiles(); });
+  apiPost('/api/sd/delete', 'path='+encodeURIComponent(selPath)).then(()=>{ selPath=''; selName=''; document.getElementById('sel-file-lbl').textContent='None selected'; loadSdFiles(); });
 }
 function togglePause(){
   apiPost('/api/sd/pause', 'paused='+(state.job_paused?'0':'1'));
@@ -696,202 +684,9 @@ function renderFiles(list){
     const kb = Math.max(1, Math.round(f.size/1024));
     const sz = kb >= 1024 ? (kb/1024).toFixed(2)+' MB' : kb+' KB';
     c.innerHTML = `<div class="fname"><span style="color:var(--blue)">&#128196;</span><span>${f.name}</span></div><div class="sub" style="flex-shrink:0">${sz}</div>`;
-    c.onclick = ()=>{ selPath=f.path; selName=f.name; document.getElementById('sel-file-lbl').textContent=f.name; renderFiles(list); loadPreview(f.path, f.size); };
+    c.onclick = ()=>{ selPath=f.path; selName=f.name; document.getElementById('sel-file-lbl').textContent=f.name; renderFiles(list); };
     grid.appendChild(c);
   });
-}
-
-/* ===== Live Non-Blocking 2D G-Code Vector Preview ===== */
-let prevAbort = null, prevData = null;
-function abortPreview(){ if(prevAbort){ try{prevAbort.abort();}catch(e){} prevAbort=null; } }
-function reloadPreview(){ if(prevData) drawPreview(prevData); else if(selPath) loadPreview(selPath, 0); }
-function clearPreview(){
-  prevData = null;
-  document.getElementById('prev-dim').textContent = '-- \u00d7 -- mm';
-  document.getElementById('prev-bounds').textContent = 'Select a G-code file to preview';
-  document.getElementById('prev-stat').textContent = '';
-  document.getElementById('prev-bar').style.width = '0%';
-  const cv = document.getElementById('prev-cv');
-  if(!cv) return;
-  const dpr = window.devicePixelRatio || 1;
-  const w = Math.max(260, cv.clientWidth || 320), h = Math.max(240, cv.clientHeight || 386);
-  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-  const ctx = cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.clearRect(0,0,w,h);
-  ctx.fillStyle = '#6c7789'; ctx.font = '13px "Segoe UI",sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText('Click any file on the left to preview', w/2, h/2);
-}
-function drawPreview(pd){
-  const cv = document.getElementById('prev-cv'); if(!cv || !pd) return;
-  const dpr = window.devicePixelRatio || 1;
-  const w = Math.max(260, cv.clientWidth || 320), h = Math.max(240, cv.clientHeight || 386);
-  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-  const ctx = cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.clearRect(0,0,w,h);
-
-  const hasB = pd.hasBurn;
-  const minX = hasB ? pd.bMinX : pd.aMinX, maxX = hasB ? pd.bMaxX : pd.aMaxX;
-  const minY = hasB ? pd.bMinY : pd.aMinY, maxY = hasB ? pd.bMaxY : pd.aMaxY;
-  if(!isFinite(minX) || !isFinite(maxX)){
-    ctx.fillStyle = '#6c7789'; ctx.font = '13px "Segoe UI",sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('No vector geometry found', w/2, h/2);
-    return;
-  }
-  const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
-  const pad = 24;
-  const sc = Math.min((w - pad*2) / bw, (h - pad*2) / bh);
-  const ox = (w - bw * sc) / 2 - minX * sc;
-  const oy = (h + bh * sc) / 2 + minY * sc;
-  const sx = x => ox + x * sc;
-  const sy = y => oy - y * sc;
-
-  // Subtle background grid
-  ctx.strokeStyle = 'rgba(148,163,184,0.09)'; ctx.lineWidth = 1;
-  const step = Math.pow(10, Math.floor(Math.log10(Math.max(bw, bh) / 4)));
-  const gx0 = Math.floor(minX / step) * step, gy0 = Math.floor(minY / step) * step;
-  ctx.beginPath();
-  for(let x = gx0; x <= maxX + step; x += step){ const px = sx(x); if(px >= 0 && px <= w){ ctx.moveTo(px, 0); ctx.lineTo(px, h); } }
-  for(let y = gy0; y <= maxY + step; y += step){ const py = sy(y); if(py >= 0 && py <= h){ ctx.moveTo(0, py); ctx.lineTo(w, py); } }
-  ctx.stroke();
-
-  // Rapid travel moves (G0)
-  ctx.strokeStyle = 'rgba(122,168,248,0.28)'; ctx.lineWidth = 1;
-  ctx.beginPath();
-  const tr = pd.travel;
-  for(let i = 0; i < tr.length; i += 4){ ctx.moveTo(sx(tr[i]), sy(tr[i+1])); ctx.lineTo(sx(tr[i+2]), sy(tr[i+3])); }
-  ctx.stroke();
-
-  // Burn / cut moves (G1/G2/G3 with laser ON)
-  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.35;
-  ctx.beginPath();
-  const bn = pd.burn;
-  for(let i = 0; i < bn.length; i += 4){ ctx.moveTo(sx(bn[i]), sy(bn[i+1])); ctx.lineTo(sx(bn[i+2]), sy(bn[i+3])); }
-  ctx.stroke();
-
-  // Dashed green Frame bounding box
-  ctx.save();
-  ctx.strokeStyle = '#3abc76'; ctx.lineWidth = 1.2; ctx.setLineDash([5, 4]);
-  ctx.strokeRect(sx(minX), sy(maxY), (maxX - minX) * sc, (maxY - minY) * sc);
-  ctx.restore();
-
-  // Live laser head position dot if within padded viewport
-  const lx = sx(state.wx || 0), ly = sy(state.wy || 0);
-  if(lx >= 4 && lx <= w - 4 && ly >= 4 && ly <= h - 4){
-    ctx.fillStyle = '#38bdf8';
-    ctx.beginPath(); ctx.arc(lx, ly, 4, 0, Math.PI*2); ctx.fill();
-  }
-
-  document.getElementById('prev-dim').textContent = `${bw.toFixed(1)} \u00d7 ${bh.toFixed(1)} mm`;
-  document.getElementById('prev-bounds').textContent = `X ${minX.toFixed(1)}..${maxX.toFixed(1)} \u00b7 Y ${minY.toFixed(1)}..${maxY.toFixed(1)} mm`;
-}
-async function loadPreview(path, knownSize){
-  abortPreview();
-  if(IS_DEMO){ buildDemoPreview(); return; }
-  if(state.job_active || state.framing){
-    document.getElementById('prev-stat').textContent = 'Paused while machine busy';
-    return;
-  }
-  const ctl = new AbortController();
-  prevAbort = ctl;
-  const bar = document.getElementById('prev-bar');
-  const stEl = document.getElementById('prev-stat');
-  bar.style.width = '4%'; stEl.textContent = 'Loading...';
-
-  const pd = {
-    burn:[], travel:[], hasBurn:false,
-    bMinX:Infinity, bMaxX:-Infinity, bMinY:Infinity, bMaxY:-Infinity,
-    aMinX:Infinity, aMaxX:-Infinity, aMinY:Infinity, aMaxY:-Infinity
-  };
-  let isAbs = true, laserOn = false, curX = 0, curY = 0, curS = 0, gMode = 0;
-  let leftover = '', off = 0, total = knownSize || 0, chunks = 0;
-  const MAX_BURN_NUMS = 240000, MAX_TRV_NUMS = 40000;
-
-  function parseChunkText(txt){
-    const combined = leftover + txt;
-    const lines = combined.split(/\r?\n/);
-    leftover = lines.pop() || '';
-    for(let li = 0; li < lines.length; li++){
-      let s = lines[li];
-      const semi = s.indexOf(';'); if(semi >= 0) s = s.slice(0, semi);
-      const par = s.indexOf('(');  if(par >= 0)  s = s.slice(0, par);
-      s = s.trim(); if(!s || s[0]==='%') continue;
-      let hasX=false, hasY=false, hasS=false, xV=0, yV=0, sV=curS;
-      const re = /([GMXYS])([+-]?\d*\.?\d+)/gi;
-      let m;
-      while((m = re.exec(s)) !== null){
-        const k = m[1].toUpperCase(), v = parseFloat(m[2]);
-        if(k==='G'){ const gi = Math.round(v); if(gi===90) isAbs=true; else if(gi===91) isAbs=false; else if(gi>=0 && gi<=3) gMode=gi; }
-        else if(k==='M'){ const mi = Math.round(v); if(mi===3||mi===4) laserOn=true; else if(mi===5||mi===2||mi===30) laserOn=false; }
-        else if(k==='X'){ xV=v; hasX=true; }
-        else if(k==='Y'){ yV=v; hasY=true; }
-        else if(k==='S'){ sV=v; hasS=true; curS=v; }
-      }
-      if(!hasX && !hasY) continue;
-      const px = curX, py = curY;
-      const nx = hasX ? (isAbs ? xV : curX + xV) : curX;
-      const ny = hasY ? (isAbs ? yV : curY + yV) : curY;
-      curX = nx; curY = ny;
-      if(nx < pd.aMinX) pd.aMinX = nx; if(nx > pd.aMaxX) pd.aMaxX = nx;
-      if(ny < pd.aMinY) pd.aMinY = ny; if(ny > pd.aMaxY) pd.aMaxY = ny;
-      const isBurn = (gMode !== 0) && (laserOn || (hasS && sV > 0) || curS > 0);
-      if(isBurn){
-        pd.hasBurn = true;
-        if(px < pd.bMinX) pd.bMinX = px; if(px > pd.bMaxX) pd.bMaxX = px;
-        if(nx < pd.bMinX) pd.bMinX = nx; if(nx > pd.bMaxX) pd.bMaxX = nx;
-        if(py < pd.bMinY) pd.bMinY = py; if(py > pd.bMaxY) pd.bMaxY = py;
-        if(ny < pd.bMinY) pd.bMinY = ny; if(ny > pd.bMaxY) pd.bMaxY = ny;
-        if(pd.burn.length < MAX_BURN_NUMS) pd.burn.push(px, py, nx, ny);
-      } else if(pd.travel.length < MAX_TRV_NUMS){
-        pd.travel.push(px, py, nx, ny);
-      }
-    }
-  }
-
-  try{
-    const CHUNK = 32768;
-    const dec = new TextDecoder('utf-8', {fatal:false});
-    while(true){
-      if(ctl.signal.aborted) return;
-      const res = await fetch(`/api/sd/chunk?path=${encodeURIComponent(path)}&off=${off}&len=${CHUNK}`, {signal:ctl.signal});
-      if(!res.ok){ stEl.textContent = res.status===409 ? 'Busy' : 'Read error'; return; }
-      const hdrSz = parseInt(res.headers.get('X-File-Size') || '0', 10);
-      if(hdrSz > 0) total = hdrSz;
-      const ab = await res.arrayBuffer();
-      if(ab.byteLength === 0) break;
-      off += ab.byteLength;
-      chunks++;
-      parseChunkText(dec.decode(ab, {stream:true}));
-      const pct = total > 0 ? Math.min(100, Math.round(off * 100 / total)) : 100;
-      bar.style.width = pct + '%';
-      stEl.textContent = pct < 100 ? `Loading ${pct}%...` : `Done (${(pd.burn.length/4)|0} segs)`;
-      if(chunks === 1 || chunks % 4 === 0 || off >= total){ prevData = pd; drawPreview(pd); }
-      if(total > 0 && off >= total) break;
-    }
-    if(leftover){ parseChunkText('\n'); prevData = pd; drawPreview(pd); }
-    bar.style.width = '100%';
-    stEl.textContent = `${(pd.burn.length/4)|0} burn segs`;
-  }catch(err){
-    if(err && err.name !== 'AbortError') stEl.textContent = 'Preview stopped';
-  }
-}
-function buildDemoPreview(){
-  const pd = {burn:[], travel:[0,0,50,10], hasBurn:true, bMinX:10, bMaxX:130, bMinY:10, bMaxY:130, aMinX:10, aMaxX:130, aMinY:10, aMaxY:130};
-  const cx=70, cy=70;
-  [54, 46, 36].forEach(r=>{
-    for(let a=0; a<72; a++){
-      const t0=a*Math.PI*2/72, t1=(a+1)*Math.PI*2/72;
-      pd.burn.push(cx+r*Math.cos(t0), cy+r*Math.sin(t0), cx+r*Math.cos(t1), cy+r*Math.sin(t1));
-    }
-  });
-  for(let i=0; i<24; i++){
-    const t=i*Math.PI*2/24, t2=(i+0.5)*Math.PI*2/24;
-    pd.burn.push(cx+36*Math.cos(t), cy+36*Math.sin(t), cx+46*Math.cos(t2), cy+46*Math.sin(t2));
-    pd.burn.push(cx+46*Math.cos(t2), cy+46*Math.sin(t2), cx+36*Math.cos(t+Math.PI*2/24), cy+36*Math.sin(t+Math.PI*2/24));
-  }
-  prevData = pd;
-  drawPreview(pd);
-  document.getElementById('prev-bar').style.width = '100%';
-  document.getElementById('prev-stat').textContent = '264 burn segs';
 }
 function uploadSd(file){
   if(!file) return;
@@ -1039,9 +834,9 @@ function connectWs(){
     state.ssid = 'Workshop_WiFi'; state.ip = '192.168.1.50';
     state.job_active = true; state.job_name = 'guitar_rosette_inlay.gc'; state.job_pct = 42; state.job_time = '00:04:18'; state.job_rem = '00:05:56'; state.job_f = 3000; state.job_s = 800;
     renderStatus();
-    logCon('[VER:1.1h.20190825:]', 'c-rx');
-    logCon('>> $H', 'c-tx');
-    logCon('ok', 'c-rx');
+    logCon('[VER:1.1h.20190825:]', 'c-rx', true);
+    logCon('>> $H', 'c-tx', true);
+    logCon('ok', 'c-rx', true);
     selPath = '/guitar_rosette_inlay.gc'; selName = 'guitar_rosette_inlay.gc';
     document.getElementById('sel-file-lbl').textContent = selName;
     document.getElementById('sd-cap').textContent = 'SD: 480 MB \u00b7 Used: 3 MB';
@@ -1051,9 +846,8 @@ function connectWs(){
       {name:'soundboard_bracing.gc', path:'/soundboard_bracing.gc', size:860000},
       {name:'calibration_grid.gc', path:'/calibration_grid.gc', size:48000}
     ]);
-    buildDemoPreview();
   }
-  if(!IS_DEMO){ clearPreview(); pollStatus(); loadSdFiles(); setInterval(()=>{ if(!wsOpen) pollStatus(); }, 4000); connectWs(); }
+  if(!IS_DEMO){ pollStatus(); loadSdFiles(); setInterval(()=>{ if(!wsOpen) pollStatus(); }, 4000); connectWs(); }
 })();
 </script>
 </body>

@@ -5,6 +5,7 @@
 #include <lvgl.h>
 #include <WiFi.h>
 #include <esp_heap_caps.h>
+#include <esp_task_wdt.h>
 #include <vector>
 #include <math.h>
 #include "board_pins.h"
@@ -2055,9 +2056,20 @@ private:
   void runWifiScan() {
     lv_obj_clean(listWifiNets_);
     makeLabel(listWifiNets_, 8, 8, "Scanning 2.4 GHz networks...", &stDim_, &lv_font_montserrat_14);
-    lv_timer_handler();
+    lv_refr_now(nullptr);
 
+    esp_task_wdt_reset();
+    if (!cfg_->ap_enabled && WiFi.status() != WL_CONNECTED) {
+      WiFi.softAPdisconnect(true);
+      WiFi.mode(WIFI_STA);
+      delay(120);
+    } else if (WiFi.getMode() == WIFI_AP) {
+      WiFi.mode(WIFI_AP_STA);
+      delay(120);
+    }
     int n = WiFi.scanNetworks();
+    esp_task_wdt_reset();
+
     scannedSsids_.clear();
     lv_obj_clean(listWifiNets_);
 

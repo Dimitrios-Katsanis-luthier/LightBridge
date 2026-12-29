@@ -27,6 +27,10 @@ py -3 -m esptool --chip esp32 merge-bin -o $MergedBin `
     0x10000 (Join-Path $BuildDir "LightBridgeTS1.ino.bin")
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+$BootBin = Join-Path $BuildDir "LightBridgeTS1.ino.bootloader.bin"
+$PartBin = Join-Path $BuildDir "LightBridgeTS1.ino.partitions.bin"
+$AppBin  = Join-Path $BuildDir "LightBridgeTS1.ino.bin"
+
 $IconPath = Join-Path (Split-Path -Parent $RootDir) "assets\lightbridge.ico"
 $PyArgs = @(
     "-3", "-m", "PyInstaller",
@@ -35,7 +39,9 @@ $PyArgs = @(
     "--distpath", $DistDir,
     "--workpath", (Join-Path $BuildDir "pyi_flasher"),
     "--specpath", (Join-Path $BuildDir "pyi_flasher"),
-    "--add-data", "${MergedBin};firmware",
+    "--add-data", "${BootBin};firmware",
+    "--add-data", "${PartBin};firmware",
+    "--add-data", "${AppBin};firmware",
     "--collect-all", "esptool",
     "--hidden-import", "serial.tools.list_ports",
     "--exclude-module", "numpy",

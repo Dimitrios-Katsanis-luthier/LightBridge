@@ -172,8 +172,8 @@ void setup() {
   ui.begin(&tft, &touch, &cfg, &bridge);
   ts1Beep(cfg, 24);
 
-  // Enable 8-second hardware Task Watchdog on loopTask -> NEVER permanently hangs!
-  esp_task_wdt_init(8, true);
+  // Enable 15-second hardware Task Watchdog on loopTask -> NEVER permanently hangs, and never trips during Wi-Fi scan!
+  esp_task_wdt_init(15, true);
   esp_task_wdt_add(NULL);
 }
 
@@ -242,6 +242,20 @@ void loop() {
       bridge.simulateGrblLine("<Idle|WPos:12.300,45.600,0.000|FS:0,0>");
       ui.markDirty();
       Serial.println("[DBG] Simulated GRBL connect OK");
+    } else if (cmd == "scan") {
+      esp_task_wdt_reset();
+      if (!cfg.ap_enabled && WiFi.status() != WL_CONNECTED) {
+        WiFi.softAPdisconnect(true);
+        WiFi.mode(WIFI_STA);
+        delay(120);
+      }
+      int n = WiFi.scanNetworks();
+      esp_task_wdt_reset();
+      Serial.printf("[DBG] Sync scan found %d networks\n", n);
+      for (int i = 0; i < n && i < 10; ++i) {
+        Serial.printf("  %d: %s (%d dBm)\n", i + 1, WiFi.SSID(i).c_str(), WiFi.RSSI(i));
+      }
+      WiFi.scanDelete();
     } else if (cmd == "heap") {
       Serial.printf("[DBG] Free heap=%u KB, DMA=%u KB, WiFi=%d IP=%s RSSI=%d\n",
                     (unsigned)(ESP.getFreeHeap() / 1024),

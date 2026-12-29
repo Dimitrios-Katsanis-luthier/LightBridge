@@ -327,6 +327,7 @@ class TS1FlasherApp(tk.Tk):
                     pass
 
         self.busy = False
+        self.user_picked_bin = False
         self.port_var = tk.StringVar()
         self.custom_bin_var = tk.StringVar(value="Bundled LightBridge TS1 Firmware")
         self.merged_bin, self.boot_bin, self.part_bin, self.app_bin = find_bundled_bins()
@@ -517,10 +518,10 @@ class TS1FlasherApp(tk.Tk):
         self.log_text.pack(side="left", fill="both", expand=True)
 
         self.log("LightBridge TS1 Flasher initialized (230400 baud, ESP32 only).", "tx")
-        if self.merged_bin:
+        if self.boot_bin and self.part_bin and self.app_bin:
+            self.log(f"Bundled firmware image ready ({self.app_bin.stat().st_size // 1024} KB — preserves saved Wi-Fi settings)", "ok")
+        elif self.merged_bin:
             self.log(f"Bundled firmware image ready ({self.merged_bin.stat().st_size // 1024} KB)", "ok")
-        elif self.boot_bin and self.part_bin and self.app_bin:
-            self.log(f"Split firmware image ready ({self.app_bin.stat().st_size // 1024} KB)", "ok")
         else:
             self.log("No bundled .bin detected — click 'Choose .bin...' to select a firmware file.", "err")
 
@@ -618,6 +619,7 @@ class TS1FlasherApp(tk.Tk):
         )
         if path:
             self.merged_bin = Path(path)
+            self.user_picked_bin = True
             self.custom_bin_var.set(self.merged_bin.name)
             self.log(f"Selected firmware binary: {self.merged_bin}", "tx")
 
@@ -697,7 +699,16 @@ class TS1FlasherApp(tk.Tk):
         if not ok:
             return
 
-        if self.merged_bin and self.merged_bin.exists():
+        if not self.user_picked_bin and self.boot_bin and self.part_bin and self.app_bin:
+            # Split flash preserves NVS (0x9000) so upgrading never erases saved Wi-Fi credentials!
+            args = [
+                "--chip", "esp32", "--port", port, "--baud", BAUD_RATE,
+                "write-flash",
+                "0x1000", str(self.boot_bin),
+                "0x8000", str(self.part_bin),
+                "0x10000", str(self.app_bin),
+            ]
+        elif self.merged_bin and self.merged_bin.exists():
             args = [
                 "--chip", "esp32", "--port", port, "--baud", BAUD_RATE,
                 "write-flash", "--flash-mode", "dio", "--flash-size", "8MB",

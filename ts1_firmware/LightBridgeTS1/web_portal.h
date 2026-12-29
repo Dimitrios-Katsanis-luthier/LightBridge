@@ -178,7 +178,6 @@ public:
       server_.send(200, "application/json", "{\"ok\":true}");
     });
     server_.on("/api/sd/list", HTTP_GET, [this]() { handleApiSdList(); });
-    server_.on("/api/sd/chunk", HTTP_GET, [this]() { handleApiSdChunk(); });
     server_.on("/api/sd/run", HTTP_POST, [this]() {
       bool ok = false;
       if (server_.hasArg("path")) ok = bridge_->startSdJob(server_.arg("path"));
@@ -509,14 +508,14 @@ private:
       return "{\"EEPROM\":[]}\n";
     }
     if (cmd.startsWith("[ESP410]")) {
-      int n = WiFi.scanNetworks();
+      int n = runSafeWifiScan();
       String j = "{\"AP_LIST\":[";
       for (int i = 0; i < n && i < 16; ++i) {
         if (i > 0) j += ",";
         int pct = constrain(2 * (WiFi.RSSI(i) + 100), 0, 100);
         j += "{\"SSID\":\"" + jsonEsc(WiFi.SSID(i)) + "\",\"SIGNAL\":\"" + String(pct) + "\",\"IS_PROTECTED\":\"" + String(WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "0" : "1") + "\"}";
       }
-      j += "]}\n";
+      j += "]}\r\n";
       WiFi.scanDelete();
       return j;
     }
@@ -736,57 +735,6 @@ private:
     server_.send(200, "application/json", "{\"ok\":true}");
   }
 
-  void handleApiSdChunk() {
-    if (!bridge_->sdReady) {
-      server_.send(404, "text/plain", "No SD");
-      return;
-    }
-    if (bridge_->sdJobActive || bridge_->framingActive || bridge_->boundsScanning) {
-      server_.send(409, "text/plain", "Busy");
-      return;
-    }
-    String path = server_.arg("path");
-    if (!path.startsWith("/")) path = "/" + path;
-    if (!SD.exists(path)) {
-      server_.send(404, "text/plain", "Not found");
-      return;
-    }
-    uint32_t off = (uint32_t)max(0L, server_.arg("off").toInt());
-    uint32_t reqLen = server_.hasArg("len") ? (uint32_t)server_.arg("len").toInt() : 32768UL;
-    reqLen = (uint32_t)constrain((long)reqLen, 1024L, 32768L);
-
-    File f = SD.open(path, FILE_READ);
-    if (!f || f.isDirectory()) {
-      if (f) f.close();
-      server_.send(404, "text/plain", "Open failed");
-      return;
-    }
-    uint32_t total = (uint32_t)f.size();
-    if (off >= total) {
-      f.close();
-      server_.sendHeader("X-File-Size", String(total));
-      server_.send(200, "application/octet-stream", "");
-      return;
-    }
-    uint32_t toSend = min(reqLen, total - off);
-    f.seek(off);
-    server_.sendHeader("X-File-Size", String(total));
-    server_.sendHeader("Cache-Control", "no-store");
-    server_.setContentLength(toSend);
-    server_.send(200, "application/octet-stream", "");
-    WiFiClient client = server_.client();
-    uint8_t buf[1024];
-    uint32_t rem = toSend;
-    while (rem > 0 && client.connected()) {
-      esp_task_wdt_reset();
-      size_t n = f.read(buf, min((uint32_t)sizeof(buf), rem));
-      if (n == 0) break;
-      client.write(buf, n);
-      rem -= (uint32_t)n;
-    }
-    f.close();
-  }
-
   void handleApiSdList() {
     bridge_->refreshSdFiles("/");
     uint64_t filesBytes = 0;
@@ -804,8 +752,19 @@ private:
     server_.send(200, "application/json", j);
   }
 
-  void handleApiWifiScan() {
+  int runSafeWifiScan() {
+    esp_task_wdt_reset();
+    if (WiFi.getMode() == WIFI_AP) {
+      WiFi.mode(WIFI_AP_STA);
+      delay(120);
+    }
     int n = WiFi.scanNetworks();
+    esp_task_wdt_reset();
+    return (n > 0) ? n : 0;
+  }
+
+  void handleApiWifiScan() {
+    int n = runSafeWifiScan();
     String j = "{\"nets\":[";
     for (int i = 0; i < n && i < 16; i++) {
       if (i > 0) j += ",";
