@@ -31,7 +31,8 @@ if sys.platform == "win32":
         pass
 
 APP_TITLE = "LightBridge TS1 Flasher"
-BAUD_RATE = "230400"
+FLASH_BAUD = "230400"
+BACKUP_BAUD = "115200"
 
 # Verified LightBridge TS1 Slate-Grey Dark Palette
 DARK = {
@@ -328,6 +329,7 @@ class TS1FlasherApp(tk.Tk):
 
         self.busy = False
         self.user_picked_bin = False
+        self._prog_chunk = None  # (idx, total) when running chunked 8 MB backup
         self.port_var = tk.StringVar()
         self.custom_bin_var = tk.StringVar(value="Bundled LightBridge TS1 Firmware")
         self.merged_bin, self.boot_bin, self.part_bin, self.app_bin = find_bundled_bins()
@@ -517,7 +519,7 @@ class TS1FlasherApp(tk.Tk):
         sb.pack(side="right", fill="y")
         self.log_text.pack(side="left", fill="both", expand=True)
 
-        self.log("LightBridge TS1 Flasher initialized (230400 baud, ESP32 only).", "tx")
+        self.log("LightBridge TS1 Flasher initialized (Backup: 115200 safe / Flash: 230400, ESP32 only).", "tx")
         if self.boot_bin and self.part_bin and self.app_bin:
             self.log(f"Bundled firmware image ready ({self.app_bin.stat().st_size // 1024} KB — preserves saved Wi-Fi settings)", "ok")
         elif self.merged_bin:
@@ -535,11 +537,18 @@ class TS1FlasherApp(tk.Tk):
             if m:
                 try:
                     pct = max(0.0, min(100.0, float(m.group(1))))
+                    if self._prog_chunk is not None:
+                        cidx, ctot = self._prog_chunk
+                        overall = max(0.0, min(100.0, ((cidx + pct / 100.0) / float(ctot)) * 100.0))
+                        lbl_txt = f"Part {cidx + 1}/{ctot} · {overall:.0f}%"
+                    else:
+                        overall = pct
+                        lbl_txt = f"{overall:.0f}%"
                     if self.pbar["mode"] != "determinate":
                         self.pbar.stop()
                         self.pbar.configure(mode="determinate")
-                    self.pbar["value"] = pct
-                    self.lbl_prog_pct.configure(text=f"{pct:.0f}%")
+                    self.pbar["value"] = overall
+                    self.lbl_prog_pct.configure(text=lbl_txt)
                 except Exception:
                     pass
 
@@ -623,39 +632,51 @@ class TS1FlasherApp(tk.Tk):
             self.custom_bin_var.set(self.merged_bin.name)
             self.log(f"Selected firmware binary: {self.merged_bin}", "tx")
 
-    def _run_esptool(self, args: list[str], label: str, on_ok: str):
+    def _exec_esptool_once(self, args: list[str]) -> tuple[bool, str]:
+        import esptool
+        redirect = _StreamRedirect(self.log)
+        old_out, old_err = sys.stdout, sys.stderr
+        try:
+            sys.stdout = redirect
+            sys.stderr = redirect
+            esptool.main(args)
+            redirect.flush()
+            return True, ""
+        except SystemExit as ex:
+            redirect.flush()
+            if ex.code in (0, None):
+                return True, ""
+            return False, f"exit code {ex.code}"
+        except Exception as ex:
+            redirect.flush()
+            return False, str(ex)
+        finally:
+            sys.stdout = old_out
+            sys.stderr = old_err
+
+    def _run_esptool(self, args: list[str], label: str, on_ok: str, fallback_115200: bool = True):
+        self._prog_chunk = None
         self.set_busy(True, label)
         self.log(f"\n>>> esptool {' '.join(args)}", "tx")
 
         def _worker():
-            import esptool
-            redirect = _StreamRedirect(self.log)
-            old_out, old_err = sys.stdout, sys.stderr
-            try:
-                sys.stdout = redirect
-                sys.stderr = redirect
-                esptool.main(args)
-                redirect.flush()
+            ok, err = self._exec_esptool_once(args)
+            if not ok and fallback_115200 and "--baud" in args:
+                bi = args.index("--baud") + 1
+                if bi < len(args) and args[bi] != BACKUP_BAUD:
+                    self.log(f"ERROR: {label} failed at {args[bi]} baud ({err}) — retrying safely at {BACKUP_BAUD} baud...", "err")
+                    retry_args = list(args)
+                    retry_args[bi] = BACKUP_BAUD
+                    self.log(f"\n>>> esptool {' '.join(retry_args)}", "tx")
+                    ok, err = self._exec_esptool_once(retry_args)
+            if ok:
                 self.set_busy(False, "Complete", True)
                 self.after(0, lambda: messagebox.showinfo("Success", on_ok))
-            except SystemExit as ex:
-                redirect.flush()
-                if ex.code in (0, None):
-                    self.set_busy(False, "Complete", True)
-                    self.after(0, lambda: messagebox.showinfo("Success", on_ok))
-                else:
-                    msg = f"{label} failed (code {ex.code}). Check USB-C cable, CH340 driver, and power."
-                    self.set_busy(False, "Failed", False)
-                    self.after(0, lambda: messagebox.showerror("Error", msg))
-            except Exception as ex:
-                redirect.flush()
-                msg = f"{label} failed: {ex}"
+            else:
+                msg = f"{label} failed: {err}. Check USB-C cable, CH340 driver, and close other serial apps."
                 self.log("ERROR: " + msg, "err")
                 self.set_busy(False, "Failed", False)
                 self.after(0, lambda: messagebox.showerror("Error", msg))
-            finally:
-                sys.stdout = old_out
-                sys.stderr = old_err
 
         threading.Thread(target=_worker, daemon=True).start()
 
@@ -666,16 +687,85 @@ class TS1FlasherApp(tk.Tk):
         if not port:
             return
         save_path = filedialog.asksaveasfilename(
-            title="Save 8 MB Factory Flash Backup",
+            title="Save 8 MB Flash Backup",
             initialfile="ts1_factory_8mb_backup.bin",
             defaultextension=".bin",
             filetypes=[("ESP32 Flash Backup", "*.bin")],
         )
         if not save_path:
             return
-        self.log("Starting full 8 MB factory backup (~5 min at 230400 baud). Do NOT unplug USB-C!", "tx")
-        args = ["--chip", "esp32", "--port", port, "--baud", BAUD_RATE, "read-flash", "0x0", "0x800000", save_path]
-        self._run_esptool(args, "Backing up...", f"Factory 8 MB backup saved cleanly to:\n{save_path}")
+
+        self.set_busy(True, "Backing up...")
+        self.log(
+            f"Starting safe 8 MB flash backup in 8 x 1 MB chunks at {BACKUP_BAUD} baud "
+            "(auto-retries on CH340 USB glitches). Do NOT unplug USB-C!",
+            "tx",
+        )
+
+        def _backup_worker():
+            chunk_size = 0x100000  # 1 MB per chunk (8 MB total)
+            total_chunks = 8
+            part_files: list[Path] = []
+            dst = Path(save_path)
+            try:
+                for idx in range(total_chunks):
+                    offset = idx * chunk_size
+                    part = dst.with_name(f"{dst.name}.part{idx}")
+                    part_files.append(part)
+                    self._prog_chunk = (idx, total_chunks)
+                    after_mode = "hard-reset" if idx == (total_chunks - 1) else "no-reset"
+                    chunk_ok = False
+                    last_err = ""
+                    for attempt in range(1, 4):
+                        self.log(
+                            f"\n>>> Backup chunk {idx + 1}/{total_chunks} "
+                            f"(0x{offset:06X}..0x{offset + chunk_size:06X}, attempt {attempt}/3)...",
+                            "tx",
+                        )
+                        args = [
+                            "--chip", "esp32", "--port", port, "--baud", BACKUP_BAUD,
+                            "--after", after_mode,
+                            "read-flash", hex(offset), hex(chunk_size), str(part),
+                        ]
+                        ok, err = self._exec_esptool_once(args)
+                        if ok and part.exists() and part.stat().st_size == chunk_size:
+                            chunk_ok = True
+                            self.log(f"Chunk {idx + 1}/{total_chunks} verified (1024 KB).", "ok")
+                            break
+                        last_err = err or "incomplete chunk size"
+                        self.log(f"Chunk {idx + 1}/{total_chunks} glitch ({last_err}) — retrying...", "err")
+                    if not chunk_ok:
+                        raise RuntimeError(f"Chunk {idx + 1}/{total_chunks} failed after 3 attempts: {last_err}")
+
+                # Stitch all 8 verified 1 MB chunks into the final exact 8,388,608-byte .bin
+                with open(dst, "wb") as out_f:
+                    for part in part_files:
+                        with open(part, "rb") as in_f:
+                            out_f.write(in_f.read())
+
+                final_sz = dst.stat().st_size
+                if final_sz != chunk_size * total_chunks:
+                    raise RuntimeError(f"Unexpected final backup size: {final_sz} bytes")
+
+                self._prog_chunk = None
+                self.log(f"8 MB backup complete & verified ({final_sz:,} bytes): {dst}", "ok")
+                self.set_busy(False, "Complete", True)
+                self.after(0, lambda: messagebox.showinfo("Success", f"8 MB flash backup saved & verified:\n{save_path}"))
+            except Exception as ex:
+                self._prog_chunk = None
+                msg = f"Backup failed: {ex}"
+                self.log("ERROR: " + msg, "err")
+                self.set_busy(False, "Failed", False)
+                self.after(0, lambda: messagebox.showerror("Error", msg))
+            finally:
+                for part in part_files:
+                    try:
+                        if part.exists():
+                            part.unlink()
+                    except Exception:
+                        pass
+
+        threading.Thread(target=_backup_worker, daemon=True).start()
 
     def start_flash(self):
         if self.busy:
@@ -702,7 +792,7 @@ class TS1FlasherApp(tk.Tk):
         if not self.user_picked_bin and self.boot_bin and self.part_bin and self.app_bin:
             # Split flash preserves NVS (0x9000) so upgrading never erases saved Wi-Fi credentials!
             args = [
-                "--chip", "esp32", "--port", port, "--baud", BAUD_RATE,
+                "--chip", "esp32", "--port", port, "--baud", FLASH_BAUD,
                 "write-flash",
                 "0x1000", str(self.boot_bin),
                 "0x8000", str(self.part_bin),
@@ -710,13 +800,13 @@ class TS1FlasherApp(tk.Tk):
             ]
         elif self.merged_bin and self.merged_bin.exists():
             args = [
-                "--chip", "esp32", "--port", port, "--baud", BAUD_RATE,
+                "--chip", "esp32", "--port", port, "--baud", FLASH_BAUD,
                 "write-flash", "--flash-mode", "dio", "--flash-size", "8MB",
                 "0x0", str(self.merged_bin),
             ]
         else:
             args = [
-                "--chip", "esp32", "--port", port, "--baud", BAUD_RATE,
+                "--chip", "esp32", "--port", port, "--baud", FLASH_BAUD,
                 "write-flash",
                 "0x1000", str(self.boot_bin),
                 "0x8000", str(self.part_bin),
@@ -753,7 +843,7 @@ class TS1FlasherApp(tk.Tk):
             f"Restore full flash image:\n{bin_path}\nto {port} starting at 0x0?\n\nDo NOT unplug USB-C until finished (~5 min).",
         ):
             return
-        args = ["--chip", "esp32", "--port", port, "--baud", BAUD_RATE, "write-flash", "0x0", bin_path]
+        args = ["--chip", "esp32", "--port", port, "--baud", FLASH_BAUD, "write-flash", "0x0", bin_path]
         self._run_esptool(args, "Restoring...", "Factory firmware restored cleanly! Your TS1 is rebooting.")
 
 
