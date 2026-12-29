@@ -178,6 +178,7 @@ public:
       server_.send(200, "application/json", "{\"ok\":true}");
     });
     server_.on("/api/sd/list", HTTP_GET, [this]() { handleApiSdList(); });
+    server_.on("/api/sd/chunk", HTTP_GET, [this]() { handleApiSdChunk(); });
     server_.on("/api/sd/run", HTTP_POST, [this]() {
       bool ok = false;
       if (server_.hasArg("path")) ok = bridge_->startSdJob(server_.arg("path"));
@@ -411,20 +412,20 @@ private:
     return mac;
   }
 
-  // Exact stock TS1 $I response so the Sculpfun Android app identifies this device as "Sculpfun TS1" (NOT CUBE PRO!)
+  // Exact stock TS1 $I response so the Sculpfun Android app identifies this device as "Sculpfun TS1" (shows main_laser_pic_ts1!)
   String buildTs1InfoResponse() const {
     String out;
-    out.reserve(256);
-    out += "[VER:" + String(STOCK_REF_VERSION) + "]\n";
-    out += "[VER:1.1h.2024100701:]\n";
-    out += "[OPT:VPH,63,512]\n";
-    out += "[MSG:Using machine:Sculpfun TS1]\n";
+    out.reserve(280);
+    out += "[VER:" + String(STOCK_REF_VERSION) + "]\r\n";
+    out += "[VER:1.1h.2024100701:]\r\n";
+    out += "[OPT:VPH,63,512]\r\n";
+    out += "[MSG:Using machine:Sculpfun TS1]\r\n";
     if (WiFi.status() == WL_CONNECTED) {
-      out += "[MSG:Mode=STA:SSID=" + cfg_->wifi_ssid + ":Status=Connected:IP=" + WiFi.localIP().toString() + ":MAC=" + dashMacStr() + "]\n";
+      out += "[MSG:Mode=STA:SSID=" + cfg_->wifi_ssid + ":Status=Connected:IP=" + WiFi.localIP().toString() + ":MAC=" + dashMacStr() + "]\r\n";
     } else {
-      out += "[MSG:Mode=AP:SSDI=" + cfg_->ap_name + ":IP=" + WiFi.softAPIP().toString() + ":MAC=" + dashMacStr() + "]\n";
+      out += "[MSG:Mode=AP:SSDI=" + cfg_->ap_name + ":IP=" + WiFi.softAPIP().toString() + ":MAC=" + dashMacStr() + "]\r\n";
     }
-    out += "ok\n";
+    out += "ok\r\n";
     return out;
   }
 
@@ -465,19 +466,19 @@ private:
       return bridge_->sdReady ? "SD card detected\nok\n" : "No SD card\nok\n";
     }
     if (cmd.startsWith("[ESP210]") || cmd.equalsIgnoreCase("$SD/List")) {
-      if (!bridge_->sdReady) return "No SD Card\n";
+      if (!bridge_->sdReady) return "No SD Card\r\n";
       bridge_->refreshSdFiles("/");
       uint64_t usedBytes = 0;
       String out;
       out.reserve(512);
       for (const auto& f : bridge_->sdFiles) {
         usedBytes += f.size;
-        out += "[FILE:" + f.path + "|SIZE:" + String(f.size) + "]\n";
+        out += "[FILE:" + f.path + "|SIZE:" + String(f.size) + "]\r\n";
       }
       uint64_t totalBytes = SD.cardSize();
       uint64_t freeBytes  = (totalBytes > usedBytes) ? (totalBytes - usedBytes) : 0;
-      out += "[SD Free:" + fmtBytes(freeBytes) + " Used:" + fmtBytes(usedBytes) + " Total:" + fmtBytes(totalBytes) + "]\n";
-      out += "ok\n";
+      out += "[SD Free:" + fmtBytes(freeBytes) + " Used:" + fmtBytes(usedBytes) + " Total:" + fmtBytes(totalBytes) + "]\r\n";
+      out += "ok\r\n";
       return out;
     }
     if (cmd.startsWith("[ESP215]") || cmd.startsWith("$SD/Delete=")) {
@@ -733,6 +734,57 @@ private:
     cfg_->save();
     uiDirty = true;
     server_.send(200, "application/json", "{\"ok\":true}");
+  }
+
+  void handleApiSdChunk() {
+    if (!bridge_->sdReady) {
+      server_.send(404, "text/plain", "No SD");
+      return;
+    }
+    if (bridge_->sdJobActive || bridge_->framingActive || bridge_->boundsScanning) {
+      server_.send(409, "text/plain", "Busy");
+      return;
+    }
+    String path = server_.arg("path");
+    if (!path.startsWith("/")) path = "/" + path;
+    if (!SD.exists(path)) {
+      server_.send(404, "text/plain", "Not found");
+      return;
+    }
+    uint32_t off = (uint32_t)max(0L, server_.arg("off").toInt());
+    uint32_t reqLen = server_.hasArg("len") ? (uint32_t)server_.arg("len").toInt() : 32768UL;
+    reqLen = (uint32_t)constrain((long)reqLen, 1024L, 32768L);
+
+    File f = SD.open(path, FILE_READ);
+    if (!f || f.isDirectory()) {
+      if (f) f.close();
+      server_.send(404, "text/plain", "Open failed");
+      return;
+    }
+    uint32_t total = (uint32_t)f.size();
+    if (off >= total) {
+      f.close();
+      server_.sendHeader("X-File-Size", String(total));
+      server_.send(200, "application/octet-stream", "");
+      return;
+    }
+    uint32_t toSend = min(reqLen, total - off);
+    f.seek(off);
+    server_.sendHeader("X-File-Size", String(total));
+    server_.sendHeader("Cache-Control", "no-store");
+    server_.setContentLength(toSend);
+    server_.send(200, "application/octet-stream", "");
+    WiFiClient client = server_.client();
+    uint8_t buf[1024];
+    uint32_t rem = toSend;
+    while (rem > 0 && client.connected()) {
+      esp_task_wdt_reset();
+      size_t n = f.read(buf, min((uint32_t)sizeof(buf), rem));
+      if (n == 0) break;
+      client.write(buf, n);
+      rem -= (uint32_t)n;
+    }
+    f.close();
   }
 
   void handleApiSdList() {

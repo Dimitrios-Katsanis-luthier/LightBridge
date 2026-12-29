@@ -53,7 +53,7 @@
 | **Working "Go To X, Y", Live `X / Y / S` & 3 Jog Speeds** | Missing Go To / coordinates stuck at `0.0` / 2 jog speeds | Dedicated **Go To X, Y** numeric keypad, live **`X` / `Y` / `S`** (laser PWM power) telemetry on both TS1 & WebUI, and **Slow / Medium / Fast** (`2000 / 6000 / 11000 mm/min`) jog speeds |
 | **Live GRBL Console** | WebUI only | Built-in **Touchscreen Console** (quick buttons `?`, `$I`, `$$`, `$H`, `$X`, `Clear` + keyboard) + **Inline WebUI Console** |
 | **UI Theme & Languages** | Light theme only | Live **Slate-Grey Dark / Light UI** toggle, 4× supersampled icons, 7 languages (EN, 简体中文, FR, DE, ES, IT, PL) |
-| **SD File Browser & Engraving Progress** | Slow scrolling filenames, no ETA | 6-file grid with smooth Up/Down page nav, instant header bounds check (`< 120 ms` even on 7 MB files), **Elapsed + Remaining** ETA, live Power/Speed overrides |
+| **SD File Browser, 2D Preview & Progress** | Slow scrolling filenames, no ETA, no preview | 6-file grid with smooth Up/Down page nav, **live 2D G-Code Vector Preview** (burn paths, rapid travel, Frame box & `W × H mm` bounds) in WebUI Files tab, **Elapsed + Remaining** ETA, live Power/Speed overrides |
 | **Dual-Mode Wi-Fi (STA + Editable AP)** | Fixed AP name | Clean **STA / AP** two-tab UI with tap-to-edit **AP Name** and Show/Hide password toggle |
 
 ---
